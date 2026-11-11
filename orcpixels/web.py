@@ -110,6 +110,9 @@ class SettingsReq(BaseModel):
     rotate_180: Optional[bool] = None
     sign_stuck_timeout_s: Optional[float] = Field(None, ge=5, le=600)
     sign_idle_action: Optional[str] = Field(None, pattern="^(play|disconnect)$")
+    ble_min_frame_gap_s: Optional[float] = Field(None, ge=0, le=5)
+    ble_radio_reset: Optional[str] = Field(None, pattern="^(off|auto)$")
+    ble_refresh_after_frames: Optional[int] = Field(None, ge=0, le=1_000_000)
 
 
 class UpdateSettingsReq(BaseModel):
@@ -428,6 +431,13 @@ def create_app(address: str | None = None, display: dict | None = None,
         await sign.disconnect()          # explicit: the keeper stays off until /api/connect
         _remember_autoconnect(False)
         return await status()
+
+    @app.post("/api/ble/reset-radio")
+    async def ble_reset_radio():
+        """User action: turn the PC's Bluetooth radio off and on so a link Windows keeps
+        open to a frozen sign is really dropped (every Bluetooth device reconnects)."""
+        r = await sign.reset_radio("user pressed Reset Bluetooth")
+        return {**r, "link": sign.link_info()}
 
     @app.post("/api/test/ble-drop")
     async def test_ble_drop(hard: bool = False):
@@ -895,6 +905,8 @@ class MultiDisplayApp:
             from . import updater as UP
             self._stack = AsyncExitStack()
             upd = UP.start_background()                 # startup + 24 h update check (notice only)
+            from .loopwatch import LoopWatch
+            watch = LoopWatch().start()                 # logs thread stacks if the loop hangs
             try:
                 async with self._stack:
                     for did in list(self.apps):
@@ -902,6 +914,7 @@ class MultiDisplayApp:
                     yield
             finally:
                 upd.stop_event.set()
+                watch.stop()
 
         root = FastAPI(title="OrcPixels displays", lifespan=lifespan)
 

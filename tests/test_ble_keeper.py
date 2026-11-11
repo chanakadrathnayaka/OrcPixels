@@ -81,6 +81,7 @@ def sign(monkeypatch):
     monkeypatch.setattr(BS.SignClient, "_device_info_locked", devinfo)
     s = BS.SignClient()
     s.retry_min_s, s.retry_max_s = 0.02, 0.05
+    s.backoff_max_s = 0.05
     s._info_ok = info_ok
     return s
 

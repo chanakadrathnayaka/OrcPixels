@@ -22,6 +22,13 @@ DEFAULTS = {
     # this many seconds is resolved (play the saved playlist, or let go of the sign)
     "sign_stuck_timeout_s": 30,
     "sign_idle_action": "play",   # play (0x8008 saved playlist) | disconnect
+    # BLE link health (fix/ble-stability): quiet time after each ack before the next
+    # transfer; "auto" lets OrcPixels turn the PC's Bluetooth off/on when Windows keeps a
+    # dead link to the sign (drops other Bluetooth devices for a few seconds); optional
+    # preventive reconnect every N acked frames (0 = off)
+    "ble_min_frame_gap_s": 0.25,
+    "ble_radio_reset": "off",     # off | auto
+    "ble_refresh_after_frames": 0,
     "listen_lan": False,          # tray app / serve: also listen on the LAN (0.0.0.0)
     "port": 8765,
     "lan_token": "",              # if set, LAN (non-loopback) clients must send it

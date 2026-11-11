@@ -351,12 +351,14 @@ label.chk{display:inline-flex;gap:5px;align-items:center}
     <div class="row"><button onclick="adAdd()">Add display</button><span class="muted">Nothing is sent until you press Connect.</span></div>
    </details>
    <div class="row"><span class="dot" id="dot2"></span><span id="conn">.</span></div>
-   <div class="row"><button class="alt" onclick="api('/api/connect')">Connect</button><button class="alt" onclick="api('/api/disconnect')">Disconnect</button></div>
+   <div class="row"><button class="alt" onclick="api('/api/connect')">Connect</button><button class="alt" onclick="api('/api/disconnect')">Disconnect</button>
+    <button class="alt" id="btreset" style="display:none" title="Turns this PC's Bluetooth off and on (all Bluetooth devices reconnect)" onclick="btReset()">Reset Bluetooth</button></div>
    <div class="muted" id="err"></div>
    <h2 style="margin-top:14px">30 s rule</h2>
    <div class="row">timeout <input type="number" id="stuck" min="5" max="600" step="1"> s
     <select id="idleact"><option value="play">play saved playlist</option><option value="disconnect">disconnect</option></select>
     <button class="alt" onclick="saveRule()">Save</button></div>
+   <div class="row">If Windows keeps a dead link to the sign <select id="btauto"><option value="off">show a Reset Bluetooth button</option><option value="auto">reset Bluetooth automatically (max every 30 min)</option></select></div>
    <div class="muted">If the sign is connected but gets no content within this time (or the connection setup hangs), OrcPixels puts the saved on-device playlist back, or lets go of the sign so it runs on its own.</div>
   </div>
   <div class="card"><h2>Display</h2>
@@ -487,19 +489,24 @@ function maybeToast(e){
 }
 function linkText(d){
   const lk=d.link||{}; const sub=[]; let txt, col;
-  if(d.connected){ txt='Connected'+(d.name?' \u00b7 '+d.name:''); col='var(--acc)';
+  if(d.connected && lk.supervised && lk.ready===false){ txt='Connected \u00b7 waiting for the sign to answer'; col='var(--warn)'; }
+  else if(d.connected){ txt='Connected'+(d.name?' \u00b7 '+d.name:''); col='var(--acc)';
     if(lk.idle_in_s!=null) sub.push(`nothing sent yet: 30 s rule in ${Math.round(lk.idle_in_s)} s (${lk.idle_action})`); }
   else if(lk.gave_up){ txt='Gave up \u00b7 sign runs its own playlist'; col='var(--warn)'; if(lk.gave_up_reason) sub.push(lk.gave_up_reason);
     if(lk.next_retry_s!=null) sub.push(`next try in ${Math.round(lk.next_retry_s)} s`); }
-  else if(lk.state==='reconnecting'||lk.state==='connecting'){ txt=`Reconnecting\u2026 attempt ${lk.attempts||1}`; col='var(--warn)';
+  else if(lk.state==='reconnecting'||lk.state==='connecting'){ txt=lk.problem==='no_reply'&&lk.fail_streak>=3?'Sign not responding \u00b7 retrying':(lk.problem==='not_found'&&lk.fail_streak>=3?'Sign not found \u00b7 retrying':`Reconnecting\u2026 attempt ${lk.attempts||1}`); col='var(--warn)';
     if(lk.next_retry_s!=null) sub.push(`next try in ${Math.round(lk.next_retry_s)} s`); if(lk.down_s!=null) sub.push(`down ${Math.round(lk.down_s)} s`); if(lk.error) sub.push(lk.error); }
   else if(lk.want_connected===false){ txt='Disconnected (Settings \u2192 Connect)'; col='var(--bad)'; }
   else { txt='Disconnected'; col='var(--bad)'; if(lk.next_retry_s!=null) sub.push(`next try in ${Math.round(lk.next_retry_s)} s`); }
   const tail=[]; if(lk.reconnects) tail.push(`${lk.reconnects} reconnect(s)`); if(lk.idle_resumes) tail.push(`30 s rule used ${lk.idle_resumes}x`); if(lk.gave_up_count) tail.push(`gave up ${lk.gave_up_count}x`);
   if(tail.length) sub.push(tail.join(', '));
+  if(lk.hint && !(d.connected && lk.ready)) sub.unshift('\u26a0 '+lk.hint);
   return {txt,col,sub};
 }
+async function btReset(){ if(!confirm('Turn this PC\u2019s Bluetooth off and on? Every Bluetooth device (keyboard, controller, headphones) drops for a few seconds.')) return;
+  const r=await api('/api/ble/reset-radio'); if(r) toast(r.ok?'Bluetooth reset; reconnecting to the sign':'Bluetooth reset failed: '+esc(r.detail||'?'), r.ok?'ok':'bad', 6000); }
 function renderLink(d){ const {txt,col,sub}=linkText(d);
+  const lk0=d.link||{}; if($('btreset')) $('btreset').style.display=(lk0.os_held||(lk0.fail_streak||0)>=3)?'':'none';
   $('linktxt').textContent=txt; $('dot').style.background=col; $('linksub').textContent=sub.join(' \u00b7 ');
   $('conn').textContent=txt+(sub.length?' \u2014 '+sub.join(' \u00b7 '):''); $('dot2').style.background=col;
   if(d.last_error && !$('err').textContent) $('err').textContent='last error: '+d.last_error; }
@@ -769,8 +776,8 @@ async function aiPoll(){
 
 // ------------------------------------------------------------------ settings
 async function loadSettings(){ try{ const s=await (await fetch('/api/settings')).json();
-  $('stuck').value=s.sign_stuck_timeout_s??30; $('idleact').value=s.sign_idle_action||'play'; }catch(e){} }
-async function saveRule(){ const r=await api('/api/settings',{sign_stuck_timeout_s:+$('stuck').value,sign_idle_action:$('idleact').value}); if(r) toast('30 s rule saved','info',2000); }
+  $('stuck').value=s.sign_stuck_timeout_s??30; $('idleact').value=s.sign_idle_action||'play'; $('btauto').value=s.ble_radio_reset||'off'; }catch(e){} }
+async function saveRule(){ const r=await api('/api/settings',{sign_stuck_timeout_s:+$('stuck').value,sign_idle_action:$('idleact').value,ble_radio_reset:$('btauto').value}); if(r) toast('30 s rule saved','info',2000); }
 async function statusPoll(){ try{ const s=await (await fetch('/api/status')).json(); const di=s.device_info||{};
   const kv={address:s.address,name:s.name,size:`${s.width}x${s.height}`,pid:s.pid,brightness:s.brightness,power:s.power,...di};
   $('devinfo').innerHTML=Object.entries(kv).filter(([k,v])=>v!=null&&typeof v!=='object').map(([k,v])=>`<b>${esc(k)}</b><span>${esc(v)}</span>`).join('');

@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import asyncio
 import datetime as _dt
+import gc
 import logging
 import os
+import random
 import time
 from collections import deque
 from dataclasses import dataclass, field
@@ -15,6 +17,7 @@ from bleak.backends.device import BLEDevice
 from PIL import Image
 
 from . import activity as A
+from . import ble_os as OS
 from . import displays as D
 from . import protocol as P
 from . import settings as S
@@ -52,6 +55,11 @@ async def scan(timeout: float = 6.0, prefix: str = NAME_PREFIX) -> list[tuple[BL
 class Superseded(RuntimeError):
     """A queued display send was dropped because something newer (e.g. OrcSDR Live being
     started) took the sign before it got the BLE link."""
+
+
+class LinkDown(ConnectionError):
+    """Supervised link is not ready (keeper is reconnecting / the sign is not answering).
+    Raised instead of a caller-side reconnect: the keeper is the only reconnect owner."""
 
 
 class TakenOver(RuntimeError):
@@ -109,7 +117,11 @@ class SignClient:
         self.on_reconnect: list[Callable[[], Awaitable[None]]] = []
         # what to put back after a reconnect when no live mode owns the sign
         self.resume_hint: dict | None = None         # {"kind": "playlist"|"preset", "name": ..}
-        self.retry_min_s, self.retry_max_s = 2.0, 10.0
+        # escalating backoff (2026-10-29: a wedged 64x64 that accepted GATT connects but never
+        # answered was re-connected ~155x/h for 29 h): retry_min_s * 2^(n-1), jittered, capped
+        # at backoff_max_s; n = fail_streak, reset only once the sign answers again
+        self.retry_min_s, self.retry_max_s = 5.0, 180.0
+        self.backoff_max_s = 180.0
         # 30 s rule (settings sign_stuck_timeout_s / sign_idle_action, follow_settings=True)
         self.follow_settings = False
         self.stuck_timeout_s = 30.0
@@ -144,6 +156,39 @@ class SignClient:
         self.display_seq = 0
         self.live_seq: int | None = None   # display_seq seen by the last Live frame
         self._supersede_reason: str | None = None
+        # ---- link readiness (fix/ble-stability)
+        self.link_ready = False          # connected AND the sign answered (device_info / an ack)
+        self.fail_streak = 0             # failed link setups / unacked links in a row
+        self.link_problem: str | None = None   # "no_reply" | "not_found" | "error"
+        self.link_wait_s = 2.0           # how long a supervised command waits for the keeper
+        self.power_cycle_hint_after = 3
+        self._up_unacked = False         # keeper brought the link up; no ack since
+        # ---- pacing, stall detection, recovery escalation (fix/ble-stability, 2026-11-10)
+        # Seen Nov 5-10: the 64x64 took ~1 legacy PNG every 1.3-1.7 s for 6-17 h (18k-37k
+        # frames), then one frame got no ack and the sign never answered again on any later
+        # link; Windows kept reporting it Connected while it stopped advertising.
+        self.min_frame_gap_s = 0.25      # quiet time after an ack before the next transfer
+        self._last_ack_t = 0.0           # monotonic time of the last ack from the sign
+        self.ack_ms: deque = deque(maxlen=50)        # write+ack latency of recent transfers
+        self.frames_on_link = 0          # acked transfers since this link came up
+        self.frames_total = 0            # acked transfers since start
+        self.stalls = 0                  # healthy link that suddenly stopped acking
+        self.last_stall: dict | None = None
+        self.os_link: str | None = None  # Windows' own view of the radio link (ble_os)
+        self.os_held = False             # Windows still holds the link after we let go
+        self.deep_resets = 0
+        self.deep_reset_after = 3        # fail_streak from which teardown is verified at OS level
+        self.radio_reset_mode = "off"    # settings ble_radio_reset: off | auto
+        self.radio_reset_after = 4       # fail_streak from which an "auto" radio reset may run
+        self.radio_reset_min_gap_s = 1800.0
+        self.radio_resets = 0
+        self.last_radio_reset: dict | None = None
+        self.refresh_after_frames = 0    # settings ble_refresh_after_frames (0 = off)
+        self.link_refreshes = 0
+        # OS hooks (tests replace them)
+        self._os_probe = OS.os_link_status
+        self._os_wait_drop = OS.wait_os_disconnected
+        self._radio_toggle = OS.toggle_radio
 
     # ------------------------------------------------------------ connection
     @property
@@ -165,6 +210,15 @@ class SignClient:
                 return (d.address or "").upper() == addr
             return (a.local_name or d.name or "").startswith(self.name_prefix)
         dev = await BleakScanner.find_device_by_filter(match, timeout=10.0)
+        if not dev and addr and self._client is None:
+            # a connected BLE peripheral stops advertising: if Windows says it is still
+            # connected while we hold no client, the link is orphaned (2026-11-10 16:26 on)
+            self.os_link = await self._os_probe(addr)
+            self.os_held = self.os_link == "connected"
+            if self.os_held:
+                raise ConnectionError(
+                    "sign not advertising: Windows still holds a Bluetooth connection to it "
+                    "(orphaned link)")
         if not dev:
             raise ConnectionError(
                 f"sign not found (address={self.address}, prefix={self.name_prefix}). "
@@ -177,6 +231,7 @@ class SignClient:
             return
         log.info("sign disconnected")
         self.state.connected = False
+        self.link_ready = False
         if self.link_lost_at is None:
             self.link_lost_at = time.time()
         self._wake()
@@ -231,8 +286,12 @@ class SignClient:
                                            timeout=self.connect_timeout,
                                            winrt={"use_cached_services": False})
                 mine = self._client
-                await self._client.connect()
-                await self._client.start_notify(P.NOTIFY_UUID, self._notify)
+                await mine.connect()
+                if self._client is not mine:
+                    raise ConnectionError("link was reset while connecting")
+                await mine.start_notify(P.NOTIFY_UUID, self._notify)
+                if self._client is not mine or not mine.is_connected:
+                    raise ConnectionError("link was reset while connecting")
                 self.state.connected = True
                 self.state.address = dev.address
                 self.state.name = dev.name
@@ -240,9 +299,15 @@ class SignClient:
                 log.info("connected to %s (%s), mtu=%s", dev.name, dev.address,
                          getattr(self._client, "mtu_size", "?"))
                 self._dev_orientation = None     # device may have rebooted: re-send before use
+                self.frames_on_link, self.os_held, self.os_link = 0, False, "connected"
                 ok = await self._device_info_locked()
                 if strict and not ok:
                     raise ConnectionError("connected but device_info got no reply")
+                # web displays (registry entry) / supervised links only count as ready once the
+                # sign answered; bare CLI use keeps the old "connected is enough"
+                self.link_ready = bool(ok) or not (strict or self.supervised or self.display is not None)
+                if ok:
+                    self.link_problem = None
                 if self.state.brightness is not None:   # re-apply after a (re)connect
                     try:
                         await self._run_locked(P.set_brightness(self.state.brightness))
@@ -276,6 +341,7 @@ class SignClient:
             except Exception:  # noqa: BLE001  (incl. TimeoutError)
                 pass
         self.state.connected = False
+        self.link_ready = False
 
     async def disconnect(self):
         """Explicit disconnect (user / shutdown): the keeper will NOT reconnect until
@@ -312,6 +378,7 @@ class SignClient:
         c, self._client = self._client, None
         self._lock = asyncio.Lock()
         self.state.connected = False
+        self.link_ready = False
         self.state.last_error = reason
         if self.link_lost_at is None:
             self.link_lost_at = time.time()
@@ -337,6 +404,66 @@ class SignClient:
             self.abort_link(f"{what} stuck > {timeout:.0f}s")
             raise TimeoutError(f"{what} did not finish within {timeout:.0f}s")
         return t.result()
+
+    # ------------------------------------------------------------ readiness
+    def _got_reply(self):
+        """The sign acknowledged something real: the link is healthy, reset the backoff."""
+        if self.connected:
+            self.link_ready = True
+        self.fail_streak, self.link_problem, self._up_unacked = 0, None, False
+
+    def _note_failure(self, e: BaseException | str):
+        msg = str(e).lower()
+        self.fail_streak += 1
+        if "orphaned" in msg or "windows still holds" in msg:
+            self.link_problem = "os_held"
+        elif "not found" in msg:
+            self.link_problem = "not_found"
+        elif "no reply" in msg or "not answering" in msg or "link setup" in msg \
+                or "timed out" in msg or "stuck" in msg:
+            self.link_problem = "no_reply"
+        else:
+            self.link_problem = self.link_problem or "error"
+
+    def backoff_delay(self, streak: int | None = None) -> float:
+        n = max(1, self.fail_streak if streak is None else streak)
+        base = min(self.backoff_max_s, self.retry_min_s * (2 ** min(n - 1, 20)))
+        return min(self.backoff_max_s, base * random.uniform(0.8, 1.2))
+
+    def hint(self) -> str | None:
+        if self.fail_streak < self.power_cycle_hint_after or self.connected and self.link_ready:
+            return None
+        if self.link_problem == "os_held" or self.os_held:
+            return ("Windows is still holding a Bluetooth connection to the sign: press Reset "
+                    "Bluetooth (or turn Bluetooth off and on); power-cycle the sign if that "
+                    "doesn't bring it back")
+        if self.link_problem == "no_reply":
+            if self.deep_resets:
+                return ("Sign connects but is not responding even after a full link reset: "
+                        "power-cycle it (unplug ~10 s)")
+            return "Sign connects but is not responding: power-cycle it (unplug ~10 s)"
+        if self.link_problem == "not_found":
+            return "Sign not found: is it powered, in range, and the phone app closed?"
+        return None
+
+    def down_message(self) -> str:
+        if not self.want_connected:
+            return "sign disconnected (Settings -> Connect)"
+        return self.hint() or ("sign not responding yet" if self.connected else "sign link down; reconnecting")
+
+    async def await_link(self, timeout: float | None = None):
+        """Supervised: wait (briefly) for the keeper to have a READY link instead of
+        connecting from the caller. Unsupervised (CLI): no-op, the command connects."""
+        if not self.supervised or (self.link_ready and self.connected):
+            return
+        if not self.want_connected:
+            raise LinkDown(self.down_message())
+        end = time.monotonic() + (self.link_wait_s if timeout is None else timeout)
+        while time.monotonic() < end:
+            await asyncio.sleep(0.05)
+            if self.link_ready and self.connected:
+                return
+        raise LinkDown(self.down_message())
 
     # ------------------------------------------------------------ supervisor
     def start_supervisor(self):
@@ -366,6 +493,10 @@ class SignClient:
             cfg = self._settings()
             self.stuck_timeout_s = max(5.0, float(cfg.get("sign_stuck_timeout_s") or 30.0))
             self.idle_action = str(cfg.get("sign_idle_action") or "play")
+            mode = str(cfg.get("ble_radio_reset") or "off").lower()
+            self.radio_reset_mode = mode if mode in ("off", "auto") else "off"
+            self.min_frame_gap_s = min(5.0, max(0.0, float(cfg.get("ble_min_frame_gap_s", 0.25))))
+            self.refresh_after_frames = max(0, int(cfg.get("ble_refresh_after_frames") or 0))
         except Exception:  # noqa: BLE001
             pass
 
@@ -374,18 +505,19 @@ class SignClient:
         self.content_at = time.time()
         self._content_deadline = None
 
-    def _give_up(self, reason: str):
+    def _give_up(self, reason: str, hold: float | None = None):
         """30 s rule: fully let go of the sign so it runs its own stored playlist, and hold
         off (retry_long_min_s..retry_long_max_s) before trying again."""
+        hold = max(self._long_delay, hold or 0.0)
         log.warning("giving up on the link (%s); sign left on its own playlist, next try in %.0fs",
-                    reason, self._long_delay)
+                    reason, hold)
         self.gave_up, self.gave_up_count = True, self.gave_up_count + 1
         self.gave_up_reason = reason
         self.link_state = "gave_up"
         if self._client is not None:
             self.abort_link(reason)
-        self._hold_until = time.monotonic() + self._long_delay
-        self.next_retry_at = time.time() + self._long_delay
+        self._hold_until = time.monotonic() + hold
+        self.next_retry_at = time.time() + hold
         self._long_delay = min(self.retry_long_max_s, self._long_delay * 1.5)
 
     async def _check_idle(self):
@@ -438,6 +570,11 @@ class SignClient:
         while True:
             try:
                 self._reload_cfg()
+                if self.connected and self.want_connected and not self.link_ready:
+                    # e.g. a non-strict connect() whose device_info got no reply
+                    self._note_failure("connected but the sign is not answering")
+                    self.abort_link("connected but the sign is not answering")
+                    continue
                 if self.connected or not self.want_connected:
                     if self.connected:
                         if self.link_state != "connected":
@@ -448,6 +585,15 @@ class SignClient:
                         self._long_delay = self.retry_long_min_s
                         delay, outage_t0 = self.retry_min_s, None
                         await self._check_idle()
+                        if self.refresh_after_frames and self.connected and \
+                                self.frames_on_link >= self.refresh_after_frames and \
+                                not self._lock.locked():
+                            # optional preventive refresh (settings ble_refresh_after_frames)
+                            self.link_refreshes += 1
+                            log.info("scheduled link refresh after %d frames", self.frames_on_link)
+                            self.frames_on_link = 0
+                            self.abort_link("scheduled link refresh")
+                            continue
                     else:
                         self.link_state = "disconnected"
                     self._link_evt.clear()
@@ -464,6 +610,21 @@ class SignClient:
                     continue
                 if outage_t0 is None:
                     outage_t0 = time.monotonic()
+                if self._up_unacked:
+                    # the last link came up but the sign never acknowledged anything before it
+                    # dropped (live send timeouts): count it, back off before the next connect
+                    self._up_unacked = False
+                    self._note_failure("link dropped before the sign acknowledged anything (no reply)")
+                    d = self.backoff_delay()
+                    self.link_state = "reconnecting"
+                    self.next_retry_at = time.time() + d
+                    log.warning("sign link dropped with no ack (%d in a row); next try in %.1fs",
+                                self.fail_streak, d)
+                    await asyncio.sleep(d)
+                    continue
+                if self.fail_streak >= self.deep_reset_after or \
+                        (self.os_held and self.fail_streak >= 1):
+                    await self._deep_reset()
                 was_up = self._had_link
                 if self.link_lost_at is None:
                     self.link_lost_at = time.time()
@@ -472,24 +633,69 @@ class SignClient:
                 self.next_retry_at = None
                 log.info("sign link down; %s (attempt %d)", self.link_state, self.reconnect_attempts)
                 await self.bounded(self._setup_link(was_up), self.stuck_timeout_s, "link setup")
+                self._up_unacked = self.fail_streak > 0
                 self.link_state, self.link_error = "connected", None
                 self.reconnect_attempts, delay = 0, self.retry_min_s
             except asyncio.CancelledError:
                 raise
             except Exception as e:  # noqa: BLE001
                 self.link_error = f"{type(e).__name__}: {e}"
+                self._note_failure(e)
+                delay = self.backoff_delay()
                 if isinstance(e, TimeoutError) and "link setup" in str(e):
-                    self._give_up(f"link setup not complete within {self.stuck_timeout_s:.0f}s")
+                    self._give_up(f"link setup not complete within {self.stuck_timeout_s:.0f}s", delay)
                     continue
                 long = outage_t0 is not None and \
                     time.monotonic() - outage_t0 >= self.stuck_timeout_s
                 if long and delay < self.retry_long_min_s:
                     delay = self.retry_long_min_s
                 self.next_retry_at = time.time() + delay
-                log.warning("sign reconnect attempt %d failed: %s; next try in %.1fs",
-                            self.reconnect_attempts, self.link_error, delay)
+                log.warning("sign reconnect attempt %d failed (%d in a row): %s; next try in %.1fs",
+                            self.reconnect_attempts, self.fail_streak, self.link_error, delay)
                 await asyncio.sleep(delay)
-                delay = min(self.retry_long_max_s if long else self.retry_max_s, delay * 1.6)
+
+    async def _deep_reset(self):
+        """Escalation after repeated failures: make sure nothing of the old link survives
+        (drop + collect every client object, wait for Windows to really drop the radio
+        link) before the next connect; if Windows still holds it, optionally reset the
+        Bluetooth radio (settings ble_radio_reset = "auto", at most every 30 min)."""
+        self.deep_resets += 1
+        c, self._client = self._client, None
+        self.state.connected = self.link_ready = False
+        if c is not None:
+            try:
+                await asyncio.wait_for(c.disconnect(), 8.0)
+            except Exception:  # noqa: BLE001
+                pass
+        c = None
+        gc.collect()                      # release abandoned WinRT device/session objects
+        dropped = await self._os_wait_drop(self.address, 10.0)
+        self.os_link = None if dropped is None else ("disconnected" if dropped else "connected")
+        self.os_held = dropped is False
+        log.warning("deep link reset #%d (%d failures in a row, %s): Windows link %s",
+                    self.deep_resets, self.fail_streak, self.link_problem or "?",
+                    {None: "state unknown", True: "dropped", False: "STILL HELD"}[dropped])
+        if self.os_held and self.radio_reset_mode == "auto" and \
+                self.fail_streak >= self.radio_reset_after:
+            last = (self.last_radio_reset or {}).get("at") or 0.0
+            if time.time() - last >= self.radio_reset_min_gap_s:
+                await self.reset_radio("auto: Windows kept the sign's link after a full reset")
+
+    async def reset_radio(self, reason: str = "user") -> dict:
+        """Turn the PC's Bluetooth radio off and on (drops every Bluetooth device for a few
+        seconds), so a link Windows keeps open is really gone; the keeper reconnects."""
+        if self._client is not None:
+            self.abort_link(f"Bluetooth radio reset ({reason})")
+        log.warning("Bluetooth radio reset requested (%s)", reason)
+        r = dict(await self._radio_toggle())
+        r.update({"at": time.time(), "reason": reason})
+        self.last_radio_reset = r
+        if r.get("ok"):
+            self.radio_resets += 1
+            self.os_held = False
+            self._hold_until = 0.0
+        self._wake()
+        return r
 
     def link_info(self) -> dict:
         now = time.time()
@@ -508,7 +714,16 @@ class SignClient:
                 "idle_in_s": round(max(0.0, self._content_deadline - time.monotonic()), 1)
                 if self._content_deadline and self.connected else None,
                 "idle_resumes": self.idle_resumes, "last_idle_resume": self.last_idle_resume,
-                "content_at": self.content_at}
+                "content_at": self.content_at,
+                "ready": bool(self.link_ready and self.connected), "fail_streak": self.fail_streak,
+                "problem": self.link_problem, "hint": self.hint(),
+                "backoff_s": round(self.backoff_delay(self.fail_streak + 1), 1),
+                "ack_ms_p50": self.ack_p50(), "frames_on_link": self.frames_on_link,
+                "frames_total": self.frames_total, "stalls": self.stalls,
+                "last_stall": self.last_stall, "os_link": self.os_link, "os_held": self.os_held,
+                "deep_resets": self.deep_resets, "radio_reset_mode": self.radio_reset_mode,
+                "radio_resets": self.radio_resets, "last_radio_reset": self.last_radio_reset,
+                "link_refreshes": self.link_refreshes, "min_frame_gap_s": self.min_frame_gap_s}
 
     async def __aenter__(self):
         await self.connect()
@@ -533,28 +748,83 @@ class SignClient:
             if kind in want or None in want:
                 return data
 
+    def ack_p50(self) -> int | None:
+        if not self.ack_ms:
+            return None
+        return int(sorted(self.ack_ms)[len(self.ack_ms) // 2])
+
+    async def _pace(self):
+        """Flow control: leave min_frame_gap_s after the previous ack before the next
+        transfer (the controller acks before it has decoded and drawn the frame), and
+        more while acks come back unusually slowly (sign struggling)."""
+        gap = self.min_frame_gap_s
+        if len(self.ack_ms) >= 10:
+            med, last = self.ack_p50() or 0, self.ack_ms[-1]
+            if last > 400 and last > 2.5 * med:
+                gap = max(gap, min(5.0, last / 1000.0))
+        wait = self._last_ack_t + gap - time.monotonic()
+        if wait > 0:
+            await asyncio.sleep(wait)
+
+    def _acked(self, t0: float):
+        now = time.monotonic()
+        self.ack_ms.append((now - t0) * 1000.0)
+        self._last_ack_t = now
+        self.frames_on_link += 1
+        self.frames_total += 1
+
+    def _stalled(self, what: str):
+        """A transfer got no ack. On a link that was acking fine this is the freeze seen
+        Nov 5-10 (the sign never answered again): record it for the log / UI."""
+        if self.frames_on_link <= 0:
+            return
+        self.stalls += 1
+        ago = time.monotonic() - self._last_ack_t if self._last_ack_t else None
+        self.last_stall = {"at": time.time(), "what": what, "frames_on_link": self.frames_on_link,
+                           "frames_total": self.frames_total, "ack_ms_p50": self.ack_p50(),
+                           "last_ack_ago_s": round(ago, 1) if ago is not None else None}
+        log.warning("sign stopped answering: %s got no ack after %d acked frames on this link "
+                    "(%d since start, ack p50 %s ms); dropping the link for the keeper",
+                    what, self.frames_on_link, self.frames_total, self.ack_p50())
+        self._note_failure("no reply (stall)")
+        self.frames_on_link = 0
+
     async def _run_locked(self, cmd: P.Command,
                           progress: Callable[[int, int], None] | None = None) -> bytes | None:
-        await self._connect_locked(1 if self.supervised else 3)
-        assert self._client
-        mtu = getattr(self._client, "mtu_size", 247) or 247
+        if self.supervised and not self.connected:
+            raise LinkDown(self.down_message())
+        await self._connect_locked(3)
+        c = self._client
+        if c is None or not c.is_connected:
+            raise LinkDown("link lost before the command was sent")
+        mtu = getattr(c, "mtu_size", 247) or 247
         chunk = max(20, min(self.chunk_size, mtu - 3))
         reply = None
         total, sent = sum(len(f.data) for f in cmd.frames), 0
+        await self._pace()
+        t0 = time.monotonic()
         for frame in cmd.frames:
             self._drain()
             for pos in range(0, len(frame.data), chunk):
                 piece = frame.data[pos:pos + chunk]
                 await asyncio.wait_for(
-                    self._client.write_gatt_char(P.WRITE_UUID, piece, response=True),
+                    c.write_gatt_char(P.WRITE_UUID, piece, response=True),
                     self.write_timeout)
                 sent += len(piece)
                 if progress:
                     progress(sent, total)
-            if cmd.expects_response:
-                reply = await self._wait({None}, self.ack_timeout)
-            elif frame.requires_ack:
-                reply = await self._wait({"window", "done"}, self.ack_timeout)
+            try:
+                if cmd.expects_response:
+                    reply = await self._wait({None}, self.ack_timeout)
+                elif frame.requires_ack:
+                    reply = await self._wait({"window", "done"}, self.ack_timeout)
+            except (TimeoutError, asyncio.TimeoutError):
+                self._stalled(cmd.name)
+                raise
+        if reply is not None:
+            self._acked(t0)
+        if reply is not None and cmd.name != "device_info":
+            self._got_reply()
         log.info("%s ok (%d frame(s), %d bytes)%s", cmd.name, len(cmd.frames),
                  sum(len(f.data) for f in cmd.frames), f" reply={reply.hex()}" if reply else "")
         return reply
@@ -598,6 +868,7 @@ class SignClient:
     async def _run_retry(self, cmd: P.Command, retry: bool,
                          progress: Callable[[int, int], None] | None,
                          ent: dict | None = None, epoch: int | None = None) -> bytes | None:
+        await self.await_link()
         async with self._lock:
             if epoch is not None and epoch != self._supersede_epoch:
                 raise Superseded(f"skipped: {self._supersede_reason or 'superseded'} after it was queued")
@@ -607,7 +878,13 @@ class SignClient:
                 return await self._run_locked(cmd, progress)
             except Exception as e:  # noqa: BLE001
                 self.state.last_error = f"{cmd.name}: {type(e).__name__}: {e}"
-                if not retry:
+                if not retry or isinstance(e, LinkDown):
+                    raise
+                if self.supervised:
+                    # single reconnect owner: drop the link, let the keeper bring it back
+                    log.warning("%s failed (%s); dropping the link for the keeper", cmd.name, e)
+                    await self._safe_disconnect()
+                    self._wake()
                     raise
                 log.warning("%s failed (%s); reconnecting and retrying once", cmd.name, e)
                 await self._safe_disconnect()
@@ -626,7 +903,10 @@ class SignClient:
             self.state.width, self.state.height = info["width"], info["height"]
             return True
         except Exception as e:  # noqa: BLE001
-            log.warning("device info failed (%s); assuming 64x16", e)
+            if self.display is not None:      # never guess: keep the registry size
+                self.state.width = int(self.display.get("width") or self.state.width)
+                self.state.height = int(self.display.get("height") or self.state.height)
+            log.warning("device info failed (%s); keeping %dx%d", e, self.state.width, self.state.height)
             return False
 
     # ------------------------------------------------------------ rotation
@@ -704,19 +984,26 @@ class SignClient:
         TimeoutError (and drops the link) instead of wedging the caller."""
         await self._ensure_orientation(0)
         cmd = P.send_png(png)
+        await self.await_link()
         async with self._lock:
             if expect_seq is not None and self.display_seq != expect_seq:
                 raise TakenOver("another display command took the sign before this Live frame")
             try:
-                await self._connect_locked(1 if self.supervised else 3)
-                assert self._client
+                if self.supervised and not self.connected:
+                    raise LinkDown(self.down_message())
+                await self._connect_locked(3)
+                c = self._client
+                if c is None or not c.is_connected:
+                    raise LinkDown("link lost before the frame was sent")
                 reply = None
                 ack_t = ack_timeout or self.ack_timeout
+                await self._pace()
+                t0 = time.monotonic()
                 async with asyncio.timeout(timeout):          # None = unbounded (old behaviour)
                     for i, frame in enumerate(cmd.frames):
                         self._drain()
                         for pos in range(0, len(frame.data), chunk):
-                            await self._client.write_gatt_char(
+                            await c.write_gatt_char(
                                 P.WRITE_UUID, frame.data[pos:pos + chunk], response=response)
                         last = i == len(cmd.frames) - 1
                         while True:
@@ -730,10 +1017,16 @@ class SignClient:
                 if not isinstance(e, Exception):
                     raise
                 self.state.last_error = f"send_live_png: {type(e).__name__}: {e}"
+                if isinstance(e, LinkDown):
+                    raise
+                if isinstance(e, (TimeoutError, asyncio.TimeoutError)):
+                    self._stalled("live frame")
                 await self._safe_disconnect()
                 self._wake()
                 raise
+        self._acked(t0)
         self.activity.live_frame(len(png), True, reply)
+        self._got_reply()
         self.live_seq = self.display_seq
         self.last_gif = None
         self.last_frame = upright

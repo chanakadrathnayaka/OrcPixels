@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.7 (2026-11-10)
+
+### Sign freezes and reconnect loops
+- **One reconnect owner.** Only the link keeper reconnects. A failed send, a Live frame or a status check no longer opens its own connection, which used to stack up to 300 connects an hour against a sign that wasn't answering. Commands wait briefly for a ready link, then fail fast with "sign link down".
+- **The sign must answer.** A link counts as ready only after the sign replies. Live pauses until then. The display keeps its registered size instead of falling back to 64x16.
+- **Escalating backoff.** Retries wait 5 s, then 10, 20, 40 and so on, up to 3 min with jitter. The delay resets only when the sign answers again.
+- **Stall detection.** When a link that was acking stops acking, the log and `/api/status` record the frame counts and ack latency.
+- **Pacing.** OrcPixels waits 0.25 s after each ack before starting the next transfer (`ble_min_frame_gap_s`). It waits longer while acks come back unusually slowly.
+- **Deep reset.** After 3 failures in a row, every old client object is released. OrcPixels then checks that Windows really dropped the radio link before connecting again.
+- **Windows-held link.** If the sign isn't advertising and Windows still reports it Connected, the UI says so and shows **Reset Bluetooth**. That button turns the PC's Bluetooth off and on. Settings > 30 s rule can do this automatically (`ble_radio_reset: auto`, at most every 30 min). The default is off.
+- **Optional refresh.** `ble_refresh_after_frames` reconnects after N acked frames. The default is 0 (off).
+- **Hang diagnostics.** If the server's event loop is blocked for 60 s, the log gets every thread's stack.
+
 ## 0.2.6 (2026-10-15)
 
 ### OrcSDR serial auto-detect for the FT8 screens

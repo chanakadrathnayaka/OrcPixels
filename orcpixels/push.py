@@ -464,7 +464,8 @@ class PushLive(OrcSDRLive):
     async def _send_frame(self, img: Image.Image):
         """Legacy transport only: one acked RGB PNG per frame."""
         from .activity import labelled
-        if not self.sign.connected:           # unsupervised sign (CLI/tests): connect here
+        if not self.sign.connected and not getattr(self.sign, "supervised", False):
+            # unsupervised sign (CLI/tests): connect here; supervised: the keeper owns reconnects
             await asyncio.wait_for(self.sign.connect(), self.connect_timeout_s)
         with labelled(self.showing_name()[:60]):
             await self._hard(self.sign.send_image(img), self.send_timeout_s + self.connect_timeout_s,

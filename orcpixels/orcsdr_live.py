@@ -441,7 +441,8 @@ class OrcSDRLive:
     async def _send_frame(self, img: Image.Image):
         """One frame, every step time-bounded so a lost ack / dead link can't wedge us.
         SignClient drops the link on any send error; the next frame reconnects here."""
-        if not self.sign.connected:           # unsupervised sign (CLI/tests): connect here
+        if not self.sign.connected and not getattr(self.sign, "supervised", False):
+            # unsupervised sign (CLI/tests): connect here; supervised: the keeper owns reconnects
             await asyncio.wait_for(self.sign.connect(), self.connect_timeout_s)
         if self.transport == "legacy":
             from .activity import labelled
@@ -483,7 +484,9 @@ class OrcSDRLive:
         while not self._halt.is_set():
             t0 = time.monotonic()
             # sign link down and the SignClient keeper is reconnecting: idle, don't spin
-            if getattr(self.sign, "supervised", False) and not self.sign.connected:
+            # (ready = the sign answered since the link came up, not just a GATT connect)
+            if getattr(self.sign, "supervised", False) and not (
+                    self.sign.connected and getattr(self.sign, "link_ready", True)):
                 if not self.ble_paused:
                     log.info("orcsdr live: sign link down; pausing until it is back")
                 self.ble_paused = True
@@ -527,7 +530,9 @@ class OrcSDRLive:
                     self.send_error = f"{type(e).__name__}: {e}"
                     self.send_failures += 1
                     log.warning("orcsdr live send (#%d in a row): %s", fails, self.send_error)
-                    if isinstance(e, (TimeoutError, asyncio.TimeoutError)):
+                    if type(e).__name__ == "LinkDown":
+                        pass                         # keeper is on it; the pause gate takes over
+                    elif isinstance(e, (TimeoutError, asyncio.TimeoutError)):
                         await self._drop_link("live send timed out")
                     await self._sleep_or_halt(min(5.0, 0.5 * fails))
                     continue
