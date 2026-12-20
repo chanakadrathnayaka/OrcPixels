@@ -1,5 +1,5 @@
 """Weather screen for a 64x64 display: Environment Canada current conditions drawn as one of
-four looping animations (sunny, cloudy, rain, snow) with the temperature, feels like and
+eight looping animations (sunny, clear night, partly cloudy, cloudy, fog, rain, thunderstorm, snow) with the temperature, feels like and
 place name.
 
 Data comes from api.weather.gc.ca (collection citypageweather-realtime), the nearest city
@@ -27,19 +27,36 @@ from .tinyfont import draw_text, text_width
 log = logging.getLogger("orcpixels.weather")
 
 SIZE = (64, 64)
-CONDITIONS = ("sunny", "cloudy", "rain", "snow")
+# The names are shown as-is on the page's look buttons (which has no label for the newer ones),
+# so they are written the way they should read.
+CONDITIONS = ("sunny", "cloudy", "rain", "snow", "clear night", "partly cloudy", "thunderstorm", "fog")
 FRAMES = 16
 FRAME_MS = 160          # 16 frames: a 2.6 s loop, short enough to send over Bluetooth in seconds
 API = "https://api.weather.gc.ca/collections/citypageweather-realtime/items"
 SEARCH_DEG = 0.3        # half-width of the box searched around home; the nearest city in it wins
 
 # Environment Canada icon codes, used only when the condition text is blank. Codes not listed
-# fall back to cloudy.
-_ICON_SNOW = {7, 8, 15, 16, 17, 18, 25, 26, 27, 37, 38, 39, 40}
-_ICON_RAIN = {6, 9, 11, 12, 13, 14, 19, 28, 36}
-_ICON_SUN = {0, 1, 2, 30, 31, 32}
+# fall back to cloudy. Night icons are 30 and up; 30 and 31 are the clear ones.
+_ICON_THUNDER = {19, 39, 46, 47}
+_ICON_SNOW = {7, 8, 15, 16, 17, 18, 25, 26, 27, 37, 38, 40}
+_ICON_RAIN = {6, 9, 11, 12, 13, 14, 28, 36}
+_ICON_FOG = {23, 24, 44}
+_ICON_PARTLY = {2, 3, 22, 33, 34, 35}
+_ICON_NIGHT = {30, 31}
+_ICON_SUN = {0, 1}
 
 SKY = (24, 40, 72)
+SKY_NIGHT = (8, 12, 36)
+SKY_STORM = (26, 30, 48)
+SKY_FLASH = (70, 76, 110)
+SKY_FOG = (52, 62, 80)
+MOON = (240, 236, 200)
+STAR = (255, 255, 255)
+STAR_DIM = (110, 120, 160)
+STORM_CLOUD = (78, 84, 100)
+BOLT = (255, 230, 60)
+FOG = (150, 160, 172)
+FOG_DK = (96, 106, 120)
 GREY = (170, 178, 190)
 GREY_DK = (110, 118, 132)
 SUN = (255, 196, 40)
@@ -52,24 +69,35 @@ LABEL = (150, 160, 175)
 
 
 def classify(text: str, icon: Optional[int] = None) -> str:
-    """One of CONDITIONS from Environment Canada's condition text, else from its icon code."""
+    """One of CONDITIONS from Environment Canada's condition text, else from its icon code.
+
+    Order matters: a thunderstorm beats the rain in it, snow beats rain in "rain or snow", and
+    "a mix of sun and cloud" is partly cloudy, not sunny. Environment Canada says "Clear" only
+    at night (by day it says "Sunny"), so clear means the night look."""
     t = (text or "").lower()
     if t:
+        if any(w in t for w in ("thunder", "lightning")):
+            return "thunderstorm"
         if any(w in t for w in ("snow", "flurr", "blizzard", "sleet", "ice pellet", "ice crystal")):
             return "snow"
-        if any(w in t for w in ("rain", "shower", "drizzle", "thunder", "storm")):
+        if any(w in t for w in ("rain", "shower", "drizzle", "storm")):
             return "rain"
-        if any(w in t for w in ("cloud", "overcast", "fog", "mist", "haze", "smoke")):
+        if any(w in t for w in ("fog", "mist", "haze", "smoke")):
+            return "fog"
+        if any(w in t for w in ("partly", "mix of", "periods", "few clouds", "scattered")):
+            return "partly cloudy"
+        if any(w in t for w in ("cloud", "overcast")):
             return "cloudy"
-        if any(w in t for w in ("sun", "clear", "fair")):
+        if "clear" in t:
+            return "clear night"
+        if any(w in t for w in ("sun", "fair")):
             return "sunny"
     if icon is not None:
-        if icon in _ICON_SNOW:
-            return "snow"
-        if icon in _ICON_RAIN:
-            return "rain"
-        if icon in _ICON_SUN:
-            return "sunny"
+        for codes, look in ((_ICON_THUNDER, "thunderstorm"), (_ICON_SNOW, "snow"), (_ICON_RAIN, "rain"),
+                            (_ICON_FOG, "fog"), (_ICON_PARTLY, "partly cloudy"),
+                            (_ICON_NIGHT, "clear night"), (_ICON_SUN, "sunny")):
+            if icon in codes:
+                return look
     return "cloudy"
 
 
@@ -148,8 +176,7 @@ def _cloud_wrapped(d, x: float, y: float, col, s: float = 1.0) -> None:
         _cloud(d, x + off, y, col, s)
 
 
-def _scene_sunny(d, f: int) -> None:
-    cx, cy = 32, 23
+def _scene_sunny(d, f: int, cx: int = 32, cy: int = 23) -> None:
     r = 6 + (1 if f % 16 in (4, 5, 6, 7, 8, 9, 10, 11) else 0)
     # eight rays: turning 45 degrees over the loop returns the picture to where it began
     for k in range(8):
@@ -165,12 +192,12 @@ def _scene_cloudy(d, f: int) -> None:
     _cloud_wrapped(d, 34 + f * 64 / FRAMES, 22, GREY, 1.0)
 
 
-def _scene_rain(d, f: int) -> None:
+def _scene_rain(d, f: int, cloud=GREY) -> None:
     for i, x in enumerate(range(8, 58, 4)):
         y = (i * 7 + f * 2) % 32 + 24 - 8
         if 25 <= y <= 38:
             d.line((x, y, x - 1, y + 2), fill=RAIN)
-    _cloud(d, 19, 24 + (1 if f % 16 >= 8 else 0), GREY, 1.0)
+    _cloud(d, 19, 24 + (1 if f % 16 >= 8 else 0), cloud, 1.0)
 
 
 def _scene_snow(d, f: int) -> None:
@@ -183,7 +210,51 @@ def _scene_snow(d, f: int) -> None:
             d.point((x + sway + 1, y), fill=SNOW)
 
 
-SCENES = {"sunny": _scene_sunny, "cloudy": _scene_cloudy, "rain": _scene_rain, "snow": _scene_snow}
+_STARS = ((6, 13), (15, 30), (22, 12), (47, 15), (55, 28), (40, 36), (9, 38), (58, 11))
+
+
+def _scene_clear_night(d, f: int) -> None:
+    for i, (x, y) in enumerate(_STARS):
+        d.point((x, y), fill=STAR if (f + i * 3) % 16 < 5 else STAR_DIM)
+    cx, cy = 34, 24
+    d.ellipse((cx - 8, cy - 8, cx + 8, cy + 8), fill=MOON)
+    d.ellipse((cx - 3, cy - 10, cx + 12, cy + 5), fill=SKY_NIGHT)       # the bite that makes the crescent
+
+
+def _scene_partly_cloudy(d, f: int) -> None:
+    _scene_sunny(d, f, 22, 23)
+    _cloud_wrapped(d, f * 64 / FRAMES, 37, GREY, 0.9)
+
+
+def _scene_fog(d, f: int) -> None:
+    for i in range(6):
+        y = 12 + i * 5
+        shift = f * 4 * (1 if i % 2 else -1) + i * 19
+        col = FOG if i % 2 else FOG_DK
+        for off in (-64, 0, 64):
+            x = shift % 64 + off
+            d.rectangle((x, y, x + 33, y + 1), fill=col)
+
+
+def _scene_thunderstorm(d, f: int) -> None:
+    _scene_rain(d, f, STORM_CLOUD)
+    if f % 8 in (3, 4):
+        d.polygon([(34, 26), (28, 34), (32, 34), (29, 41), (38, 31), (34, 31)], fill=BOLT)
+
+
+SCENES = {"sunny": _scene_sunny, "cloudy": _scene_cloudy, "rain": _scene_rain, "snow": _scene_snow,
+          "clear night": _scene_clear_night, "partly cloudy": _scene_partly_cloudy,
+          "fog": _scene_fog, "thunderstorm": _scene_thunderstorm}
+
+
+def _sky(condition: str, f: int):
+    if condition == "clear night":
+        return SKY_NIGHT
+    if condition == "thunderstorm":
+        return SKY_FLASH if f % 8 == 3 else SKY_STORM
+    if condition == "fog":
+        return SKY_FOG
+    return SKY
 
 
 def _deg(n: int) -> str:
@@ -192,11 +263,11 @@ def _deg(n: int) -> str:
 
 def render(reading: dict, frame: int = 0) -> Image.Image:
     """One 64x64 frame: place name, the animated scene, temperature, feels like."""
-    img = Image.new("RGB", SIZE, SKY)
+    img = Image.new("RGB", SIZE, (0, 0, 0))
     d = ImageDraw.Draw(img)
-    d.rectangle((0, 0, 63, 63), fill=(0, 0, 0))
-    d.rectangle((0, 9, 63, 41), fill=SKY)
-    SCENES[reading["condition"]](d, frame % FRAMES)
+    f = frame % FRAMES
+    d.rectangle((0, 9, 63, 41), fill=_sky(reading["condition"], f))
+    SCENES[reading["condition"]](d, f)
     d.rectangle((0, 0, 63, 8), fill=(0, 0, 0))            # clip the scene at the label
     d.rectangle((0, 42, 63, 63), fill=(0, 0, 0))          # ... and at the readout
     name = reading.get("name") or "WEATHER"
@@ -205,8 +276,8 @@ def render(reading: dict, frame: int = 0) -> Image.Image:
     draw_text(img, (64 - text_width(name)) // 2, 2, name.rstrip(), LABEL)
     t = _deg(reading["temp_c"]) + "C"
     U(img, (64 - big_w(t)) // 2, 41, t, TEMP)
-    f = f"FEELS {_deg(reading['feels_c'])}"
-    draw_text(img, (64 - text_width(f)) // 2, 58, f, FEELS)
+    feels = f"FEELS {_deg(reading['feels_c'])}"
+    draw_text(img, (64 - text_width(feels)) // 2, 58, feels, FEELS)
     return img
 
 
@@ -355,7 +426,7 @@ def install(app, sign, auto, live_engines) -> WeatherEngine:
     @app.get("/api/weather/preview.gif")
     async def preview(condition: Optional[str] = None, scale: int = Query(4, ge=1, le=8)):
         """The looping picture for the live reading. `condition` swaps in a sample look
-        (sunny, cloudy, rain, snow) with the live numbers, so each animation can be seen
+        (any of CONDITIONS) with the live numbers, so each animation can be seen
         whatever the sky is doing."""
         if condition is not None and condition not in CONDITIONS:
             raise HTTPException(422, f"condition must be one of {', '.join(CONDITIONS)}")
