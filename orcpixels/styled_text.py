@@ -1,12 +1,12 @@
 """Text for a 64x64 panel in a chosen font, size, colour and motion.
 
 The device's own text command only draws 16-px-high glyphs, so styled text is drawn here
-and sent as an image (still) or a short GIF (moving). Six bitmap fonts, all drawn at the
+and sent as an image (still) or a short GIF (moving). Four bitmap fonts, all drawn at the
 pixel size they were designed for so glyphs stay crisp on an LED grid:
   classic  Unifont, 8x16 glyphs
   tiny     the 3x5 pixel font used by the live screens
-  bold     Press Start 2P (8 px)       round  Pixelify Sans (16 px)
-  retro    Silkscreen (8 px, capitals)  thin   Micro 5 (16 px)
+  bold     Press Start 2P (8 px)
+  retro    Silkscreen (8 px, capitals)
 Size n multiplies the font's own pixel grid by n, so glyphs stay whole pixels.
 """
 from __future__ import annotations
@@ -28,9 +28,7 @@ _FONT_DEFS: dict[str, dict] = {
     "classic": {"label": "Classic"},
     "tiny": {"label": "Tiny"},
     "bold": {"label": "Bold", "file": "PressStart2P-Regular.ttf", "px": 8},
-    "round": {"label": "Round", "file": "PixelifySans.ttf", "px": 16},
     "retro": {"label": "Retro", "file": "Silkscreen-Regular.ttf", "px": 8},
-    "thin": {"label": "Thin", "file": "Micro5-Regular.ttf", "px": 16},
 }
 DEFAULT_FONT = "classic"
 

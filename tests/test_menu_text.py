@@ -68,7 +68,7 @@ def app(tmp_path, monkeypatch):
 def test_fonts_route_lists_what_the_text_screen_offers(app):
     st, r = asgi(app, "GET", "/api/text/fonts")
     assert st == 200
-    assert [f["id"] for f in r["fonts"]] == ["classic", "tiny", "bold", "round", "retro", "thin"]
+    assert [f["id"] for f in r["fonts"]] == ["classic", "tiny", "bold", "retro"]
     assert max(len(f["sizes"]) for f in r["fonts"]) == 9 and all(1 in f["sizes"] for f in r["fonts"])
     assert len(r["colours"]) == 16
     assert [m["id"] for m in r["motions"]] == ["still", "scroll_left", "scroll_up", "blink", "fade"]
@@ -106,7 +106,7 @@ def test_text_preview_matches_the_chosen_style(app):
 
 
 # ---- richer text screens (captain: "different fonts, different sizes of fonts and more color selection")
-NEW_FONTS = ["bold", "round", "retro", "thin"]
+NEW_FONTS = ["bold", "retro"]
 
 
 @pytest.mark.parametrize("font", NEW_FONTS)
@@ -181,7 +181,7 @@ def test_moving_text_posts_a_gif_to_the_sign(app):
         sent.append((gif, first_frame))
     app.state.sign.send_gif = fake_send_gif
     st, r = asgi(app, "POST", "/api/text", {"text": "Hello there", "color": "#00ff80", "bg_color": "#000040",
-                                            "font": "round", "size": 1, "motion": "scroll_left", "motion_speed": "fast"})
+                                            "font": "retro", "size": 1, "motion": "scroll_left", "motion_speed": "fast"})
     assert st == 200, r
     im = Image.open(io.BytesIO(sent[0][0]))
     assert im.size == (64, 64) and im.n_frames > 5
