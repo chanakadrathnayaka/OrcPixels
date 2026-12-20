@@ -58,7 +58,8 @@ def test_the_references_cover_every_sky_the_two_looks_draw():
     seen = {(c["look"], c["condition"]) for c in CASES}
     for cond in ("sunny", "clear night", "partly cloudy", "cloudy", "rain", "snow", "thunderstorm"):
         assert ("glass", cond) in seen
-    assert {c["look"] for c in CASES} == set(LOOKS.LOOKS)
+    # the outdoor scenes keep their references in tests/test_outdoor_looks.py
+    assert {c["look"] for c in CASES} == set(LOOKS.LOOKS) - {"hills", "forest", "town", "lake", "beach"}
     for look in ("nook", "jar"):
         for cond in ("sunny", "clear night", "partly cloudy", "cloudy", "rain", "snow", "thunderstorm"):
             assert (look, cond) in seen
