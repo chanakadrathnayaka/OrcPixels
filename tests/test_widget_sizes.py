@@ -71,16 +71,13 @@ def stress():
     cfgs = [CF.FaceConfig(kind=k, format_24=f, weather=True, shape=sh)
             for k in ("digital", "analog") for f in (True, False) for sh in ("plain", "square", "rounded")]
     long_wx = {"temp_f": -100, "desc": "Thunderstorm", "night": False}
-    evs = [{"title": "Quarterly planning review with everyone", "start": S.CAL_NOW + 3600, "d0": "2026-12-19",
-            "d1": "2026-12-19", "end": S.CAL_NOW + 7200, "allday": False},
-           {"title": "A", "start": S.CAL_NOW + 86400 * 40, "d0": "2027-01-28", "d1": "2027-01-28", "end": S.CAL_NOW + 86400 * 41, "allday": True}]
-    return cfgs, long_wx, evs
+    return cfgs, long_wx
 
 
 @pytest.mark.parametrize("name", SIZED)
 def test_no_text_runs_past_the_edge_of_its_widget(name, extents):
     S.renders(name)
-    cfgs, long_wx, evs = stress()
+    cfgs, long_wx = stress()
     size = S.SIZES[name]
     for cfg in cfgs:
         for hour in (0, 9, 12, 23):
@@ -88,8 +85,8 @@ def test_no_text_runs_past_the_edge_of_its_widget(name, extents):
     T.render([{"id": str(i), "text": "x" * 40, "done": i % 2 == 0} for i in range(50)], S.NOW, size=size)
     for cond in W.CONDITIONS:
         W.render({"temp_c": -40, "feels_c": -52, "condition": cond, "name": "A very long place name"}, size=size)
-    C.render(evs, S.CAL_NOW, size=size)
-    C.render([], S.CAL_NOW, size=size)
+    for now in S.calendar_inputs().values():
+        C.render(now, size=size)
     assert extents
     for text, x0, y0, x1, y1, (w, h) in extents:
         assert 0 <= x0 and x1 <= w and 0 <= y0 and y1 <= h, (text, (x0, y0, x1, y1), (w, h))
@@ -128,9 +125,10 @@ def test_clock_hands_move_at_the_smaller_sizes():
         assert a.tobytes() != b.tobytes(), name
 
 
-def test_calendar_marks_today_and_event_days_at_the_smaller_sizes():
-    evs, now = S.calendar_inputs()["private"]
+def test_calendar_marks_today_and_shows_no_event_colour_at_the_smaller_sizes():
+    now = S.calendar_inputs()["december"]
     for name in SIZED:
-        img = C.render(evs, now, size=S.SIZES[name])
+        img = C.render(now, size=S.SIZES[name])
         colours = {c for _, c in img.getcolors(4096)}
-        assert C.TODAY in colours and C.MARK in colours, name
+        assert C.TODAY in colours, name
+        assert colours <= {C.BLACK, C.HEAD, C.WDAY, C.DAY, C.DAY_OFF, C.TODAY}, name

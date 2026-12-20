@@ -1,9 +1,7 @@
 {
  "full64": {
-  "calendar/empty": "bb89c6aca1548e88",
-  "calendar/empty-six-rows": "7453c4e8bb3a50cf",
-  "calendar/holidays": "9f36dba52618aa1c",
-  "calendar/private": "9742961c7aad9fb2",
+  "calendar/december": "d89720c11a740550",
+  "calendar/six-rows": "5295ae1276880a40",
   "clock/analog-bigdate-circle": "0331599009e2acef",
   "clock/analog-bigdate-plain": "70f6114f09e3a143",
   "clock/analog-bigdate-rounded": "6828f6c0d759e25b",
@@ -62,10 +60,8 @@
   "weather/thunderstorm/5": "937d40190ca23413"
  },
  "small": {
-  "calendar/empty": "e7ff523e2299fd42",
-  "calendar/empty-six-rows": "326ae3867f9591bb",
-  "calendar/holidays": "a4ba44467e447cc3",
-  "calendar/private": "810ae15a4a849188",
+  "calendar/december": "be11cdfe6c90bf41",
+  "calendar/six-rows": "41e6e80be06321c1",
   "clock/analog-bigdate-circle": "e84553d72fd408ff",
   "clock/analog-bigdate-plain": "471e4e4b87e6cb71",
   "clock/analog-bigdate-rounded": "e6dd0834880ef46f",
@@ -108,10 +104,8 @@
   "weather/thunderstorm/0": "36d9fb84a4227568"
  },
  "tall": {
-  "calendar/empty": "2aec613139636f9c",
-  "calendar/empty-six-rows": "9cbf057f1a31902c",
-  "calendar/holidays": "a30e1307a69ff1e7",
-  "calendar/private": "457b5b03871efb5a",
+  "calendar/december": "45f96c3ed35a2fcc",
+  "calendar/six-rows": "5d4c36719efec372",
   "clock/analog-bigdate-circle": "b2fa6c27bc7efcee",
   "clock/analog-bigdate-plain": "7c241d4648cb8133",
   "clock/analog-bigdate-rounded": "249b9b3c0faf22b7",
@@ -154,10 +148,8 @@
   "weather/thunderstorm/0": "a70adce169fa941a"
  },
  "wide": {
-  "calendar/empty": "4f2af2a172ce533b",
-  "calendar/empty-six-rows": "644581005675b5f7",
-  "calendar/holidays": "b7fde506b8adaece",
-  "calendar/private": "d59e790ee82388b9",
+  "calendar/december": "22f460969cccf10c",
+  "calendar/six-rows": "afddccca1f32b91b",
   "clock/analog-bigdate-circle": "851d6cdb7f2ac6ee",
   "clock/analog-bigdate-plain": "5139afa3b59c48d0",
   "clock/analog-bigdate-rounded": "5c11dbba7560dec6",
