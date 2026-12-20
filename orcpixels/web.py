@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Awaitable, Callable, Optional
 
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, Response
 from PIL import Image
 from pydantic import BaseModel, Field
 
@@ -315,6 +315,16 @@ def create_app(address: str | None = None, display: dict | None = None,
             # the page's own /api calls must reach this display (e.g. opened as /d/<id>/)
             resp.set_cookie("opdisplay", display["id"], max_age=365 * 86400, samesite="lax")
         return resp
+
+    @app.get("/assets/{name:path}")
+    async def ui_asset(name: str):
+        """The built UI bundle (ui/ -> orcpixels/static/assets). Names are content-hashed,
+        so they cache for a year; anything outside that folder is a 404."""
+        root = (STATIC / "assets").resolve()
+        f = (root / name).resolve()
+        if root not in f.parents or not f.is_file():
+            raise HTTPException(404, "no such asset")
+        return FileResponse(f, headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
     @app.get("/api/status")
     async def status():

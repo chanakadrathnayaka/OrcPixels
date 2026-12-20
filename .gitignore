@@ -35,3 +35,6 @@ build/
 dist/
 library/
 config/install.json
+
+# web UI source build
+ui/node_modules/

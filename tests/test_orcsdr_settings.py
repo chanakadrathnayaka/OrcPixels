@@ -17,7 +17,6 @@ from tests.test_ft8_autodetect import Dial, Ports, PORTS
 from tests.test_livedata import net  # noqa: F401  (autouse: mocked HTTP, temp settings, no serial)
 from tests.test_routes_http import asgi
 
-HTML = (Path(__file__).resolve().parents[1] / "orcpixels" / "static" / "index.html").read_text(encoding="utf-8")
 WIN_PORTS = [("COM14", FT.ESPRESSIF_VID, 0x1001, "USB Serial Device (COM14)"),
              ("COM16", FT.ESPRESSIF_VID, 0x1001, "USB Serial Device (COM16)"),
              ("COM40", 0x1A86, 0x55D3, "USB-Enhanced-SERIAL CH343 (COM40)"),
@@ -117,14 +116,3 @@ def test_ft8_feeds_point_at_the_card(app, monkeypatch):
     assert LF.Feed().state()["setup_card"] is None
     ham = next(c for c in CAT.as_json(SC.SCREENS) if c["id"] == "ham")
     assert {"title": "OrcSDR connection (FT8 port / URL)", "card": "card-sdrconn"} in ham["links"]
-
-
-def test_card_markup():
-    assert 'id="card-sdrconn"' in HTML and "OrcSDR connection" in HTML
-    card = HTML[HTML.index('id="card-sdrconn"'):HTML.index('<div class="card"><h2>Connection</h2>')]
-    for opt in ('value="auto">Auto', 'value="serial">USB serial', 'value="http">Network'):
-        assert opt in card
-    for el in ('id="sc_port"', 'id="sc_baud"', 'id="sc_url"', 'id="sc_grid"', ">Refresh<", ">Test connection<", ">Save<"):
-        assert el in card
-    assert "openCard(s.setup_card)" in HTML and "openCard('card-sdrconn')" in HTML and "function openCard(" in HTML
-    assert HTML.index('id="card-sdrconn"') > HTML.index('id="tab-settings"')

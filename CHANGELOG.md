@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New web UI
+- **A simpler page.** The web UI is rebuilt (Vite + TypeScript + Preact, bundle committed in `orcpixels/static/`) with three screens: Home, Clock and to-do, and Settings.
+- **Controls always in reach.** A bar at the top keeps power, brightness and the connection button on every screen.
+- **Follows your system.** Light or dark, neutral and quiet.
+- **64x64 displays only.** On another size the page says so and sends nothing.
+- **Kept:** now showing, text, Live Data (with weather on Home), OrcSDR Live and connection, displays, home location, updates.
+- **Gone from the page:** presets, playlists, the converter and the image creator. Their API routes stay.
+
 ## 0.2.7 (2026-11-10)
 
 ### Sign freezes and reconnect loops
