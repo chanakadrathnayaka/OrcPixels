@@ -8,6 +8,7 @@ const PATHS: Record<string, string> = {
   layers: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5",
   text: "M5 6V4h14v2M12 4v16M9 20h6",
   clock: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2",
+  cloud: "M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.75 4.75 0 0 1 0 9.5z",
   list: "M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4",
   studio: "M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6",

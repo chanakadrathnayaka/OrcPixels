@@ -2,11 +2,13 @@ import { Dash } from "../api";
 import { Icon } from "../icons";
 import { ClockTodo } from "./ClockTodo";
 import { TextStyle } from "./TextStyle";
+import { Weather } from "./Weather";
 
 export const MENU_PAGES = [
   { id: "text", title: "Text", icon: "text", blurb: "Font, size, colour" },
   { id: "clock", title: "Clock", icon: "clock", blurb: "The device clock" },
   { id: "todo", title: "To-do", icon: "list", blurb: "On the Clock screen" },
+  { id: "weather", title: "Weather", icon: "cloud", blurb: "Environment Canada" },
 ] as const;
 export type MenuPage = (typeof MENU_PAGES)[number]["id"];
 
@@ -19,6 +21,7 @@ const LATER = [
 
 export function Menu({ page, dash, supported }: { page: MenuPage | null; dash: Dash | null; supported: boolean }) {
   if (page === "text") return <TextStyle supported={supported} />;
+  if (page === "weather") return <Weather supported={supported} />;
   if (page === "clock" || page === "todo") return <ClockTodo supported={supported} />;
   return <Tiles />;
 }

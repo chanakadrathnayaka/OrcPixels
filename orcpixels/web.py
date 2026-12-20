@@ -202,6 +202,8 @@ def create_app(address: str | None = None, display: dict | None = None,
             await sign.clock_mode(hint["style"], hint["format_24"], hint["show_date"])
         elif hint.get("kind") == "face":
             app.state.clockface.resend = True      # its loop redraws within a second
+        elif hint.get("kind") == "weather":
+            app.state.weather.resend = True        # its loop redraws within a second
         log.info("resumed %s %s after reconnect", hint.get("kind"), hint.get("name"))
 
     async def resume_when_idle() -> str:
@@ -294,6 +296,8 @@ def create_app(address: str | None = None, display: dict | None = None,
         _e.peers = [x for x in _engines if x is not _e]
     from .clockface import install as _install_clockface  # drawn digital / analog faces
     _install_clockface(app, sign, auto, lambda: list(_engines))
+    from .weather import install as _install_weather      # Environment Canada weather screen
+    _install_weather(app, sign, auto, lambda: list(_engines))
     from .ai_status import install as _install_ai     # AI status + buddy (the Auto status provider)
     _install_ai(app, sign, auto)
     from .playlist import install as _install_playlist   # on-device playlists (slots + 0x8008)
