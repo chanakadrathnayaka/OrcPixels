@@ -185,10 +185,44 @@ function Link({ dash }: { dash: Dash | null }) {
   );
 }
 
+type Sched = { enabled: boolean; day_level: number; night_level: number; day_start: string; night_start: string; weekends: boolean };
+
+function Schedule() {
+  const [s, setS] = useState<Sched | null>(null);
+  const [msg, setMsg] = useState("");
+  const act = useAction();
+  useEffect(() => { api<Sched>("/api/brightness-schedule").then(setS).catch(() => {}); }, []);
+  if (!s) return <div class="card"><h2>Brightness schedule</h2><p class="muted">Loading</p></div>;
+  const set = (patch: Partial<Sched>) => { setS({ ...s, ...patch }); setMsg(""); };
+  const num = (e: Event) => Math.max(0, Math.min(100, +(e.target as HTMLInputElement).value || 0));
+  return (
+    <div class="card">
+      <h2>Brightness schedule</h2>
+      <p class="muted">Dims the display at night and brightens it by day, at your local time, while OrcPixels is running.</p>
+      <label class="chk"><input type="checkbox" checked={s.enabled} onChange={(e) => set({ enabled: (e.target as HTMLInputElement).checked })} /> Use a schedule</label>
+      <div class="form">
+        <label><span>Day starts</span><input type="time" value={s.day_start} onInput={(e) => set({ day_start: (e.target as HTMLInputElement).value })} /></label>
+        <label><span>Day brightness (%)</span><input type="number" min="0" max="100" value={s.day_level} onInput={(e) => set({ day_level: num(e) })} /></label>
+        <label><span>Night starts</span><input type="time" value={s.night_start} onInput={(e) => set({ night_start: (e.target as HTMLInputElement).value })} /></label>
+        <label><span>Night brightness (%)</span><input type="number" min="0" max="100" value={s.night_level} onInput={(e) => set({ night_level: num(e) })} /></label>
+      </div>
+      <label class="chk"><input type="checkbox" checked={s.weekends} onChange={(e) => set({ weekends: (e.target as HTMLInputElement).checked })} /> Also on weekends</label>
+      <p class="muted small">A brightness change you make by hand stays until the next day or night start.</p>
+      <div class="row">
+        <button class="primary" disabled={act.busy || !s.day_start || !s.night_start}
+          onClick={() => act.run(async () => { setS(await api<Sched>("/api/brightness-schedule", s)); setMsg("Saved"); })}>Save</button>
+        <span class="muted">{msg}</span>
+        {act.err && <span class="err" role="alert">{act.err}</span>}
+      </div>
+    </div>
+  );
+}
+
 export function Settings({ dash }: { dash: Dash | null }) {
   return (
     <div class="grid">
       <Displays dash={dash} />
+      <Schedule />
       <Location />
       <OrcSdrConn />
       <Link dash={dash} />
