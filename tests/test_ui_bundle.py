@@ -105,4 +105,4 @@ def test_controls_are_a_full_width_bottom_bar_not_a_floating_pill(multi):
     assert dock["position"] == "fixed" and dock["left"] == "0" and dock["right"] == "0" and dock["bottom"] == "0"
     row = _decls(css, ".dockrow")
     assert "border-radius" not in row and "box-shadow" not in row
-    assert _decls(css[css.index("@media (max-width: 760px)"):], ".dock")["bottom"] == "70px"
+    assert _decls(css[css.index("@media (max-width: 760px)"):], ".dock")["bottom"] == "66px"
