@@ -69,9 +69,10 @@ and accents are folded, because the 3x5 font is ASCII only.
 (Erik's fork) plus a few hobby-radio favourites. Every one is free, HTTPS, and works with
 **no setup**: they appear in the Live tab after install or update, already sorted into their
 categories. Location sources use the home location from *Live sources* (or, if that is
-blank, the FT8 home grid). The country (holidays, units) comes from `tv_country` if set,
-otherwise from the home location, otherwise US. Temperatures are F/mph in the US and
-C/km/h elsewhere.
+blank, the FT8 home grid). The country (for holidays) comes from `tv_country` if set,
+otherwise from the home location, otherwise US. Every screen shows metric units, whatever
+the country: temperatures in Celsius, wind in km/h, tides and rivers in metres, aircraft
+altitude in metres and distances in kilometres.
 
 | Screen | Category | Source | Poll |
 |---|---|---|---|

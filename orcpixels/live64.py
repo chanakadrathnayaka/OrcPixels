@@ -181,14 +181,14 @@ class WxNow64(S64):
         cond = SC.cond_of(v.get("desc", ""), night)
         header(img, self.title, OG, LF.hm12(now), GREY)
         icon2(img, 0, 12, lambda t: SC.wx_icon(t, 0, 2, cond, night, k))
-        t = v.get("temp_f")
-        tc = LPB if t is not None and t < 45 else (AMB if t is not None and t >= 85 else CREAM)
+        t = v.get("temp_c")
+        tc = SC.temp_col(t)
         s = "--" if t is None else f"{t}"
         x = U2(img, 28, 8, s, tc)
         T(img, x, 13, "\u00b0", tc)
-        T(img, x, 20, "F", GREY)
+        T(img, x, 20, "C", GREY)
         UC(img, 35, SC.SHORT[cond], OG2)
-        wind = "CALM" if not v.get("wind_mph") else f"WIND {v.get('wind_dir', '')} {v['wind_mph']}MPH"
+        wind = "CALM" if not v.get("wind_kmh") else f"WIND {v.get('wind_dir', '')} {v['wind_kmh']}KMH"
         CT(img, 52, fit(wind, 64), LPB)
         parts = []
         if v.get("rh") is not None:
@@ -486,12 +486,15 @@ class Aircraft64(S64):
         sel = page_of(k, SC.SCREENS[self.key].pages(v), per) % len(cl)
         for i, c in enumerate(cl):
             y = 45 + 6 * i
-            alt = c.get("alt_ft")
-            alt_s = "--" if alt is None else (f"FL{alt // 100:03d}" if alt >= 18000 else f"{alt}")
+            alt = c.get("alt_m")
+            alt_s = "--" if alt is None else f"{alt}M"
+            km_s = f"{c['km']:.0f}K"
+            if 27 + text_width(alt_s) + 2 > 64 - text_width(km_s):    # a cruise height beside a 3-digit distance
+                alt_s = alt_s.rstrip("M")
             on = i == sel
             T(img, 0, y, fit(c["call"], 26), AMB if on else DAMB)
             T(img, 27, y, alt_s, LPB if on else dimc(LPB, 0.5))
-            RT(img, 63, y, f"{c['km']:.0f}K", CREAM if on else GREY)
+            RT(img, 63, y, km_s, CREAM if on else GREY)
         _ = x
 
 
@@ -505,7 +508,7 @@ class Tides64(S64):
         hs = [LF.tide_height(ev, now + (x - 8) * 1350) for x in range(64)]       # -3 h .. +21 h
         known = [h for h in hs if h is not None]
         lo, hi = (min(known), max(known)) if known else (0, 1)
-        span = max(0.5, hi - lo)
+        span = max(0.15, hi - lo)
         d = ImageDraw.Draw(img)
         top, bot = 13, 40
         for x, h in enumerate(hs):
@@ -528,7 +531,7 @@ class Tides64(S64):
             hc = AMB if e["type"] == "H" else LPB
             T(img, 0, y, "HIGH" if e["type"] == "H" else "LOW", hc if on else dimc(hc, 0.55))
             T(img, 20, y, LF.hm12(e["t"]), CREAM if on else GREY)
-            RT(img, 63, y, f"{e['v']:.1f}FT", OG2 if on else dimc(OG2, 0.5))
+            RT(img, 63, y, SC.tide_m(e["v"]), OG2 if on else dimc(OG2, 0.5))
 
 
 @reg
@@ -537,19 +540,19 @@ class River64(S64):
 
     def draw(self, img, v, k, now):
         header(img, self.title, OG2, "USGS", GREY)
-        x = U2(img, 0, 8, f"{v['ft']:.1f}", CREAM)
-        T(img, x + 2, 26, "FT", GREY)
+        x = U2(img, 0, 8, f"{v['level_m']:.1f}", CREAM)                # two decimals are 64 px wide at this size
+        T(img, x + 2, 26, "M", GREY)
         tr = v.get("trend")
         if tr is not None:
-            arrow = "+" if tr > 0.05 else ("-" if tr < -0.05 else "=")
+            arrow = SC.trend_arrow(tr)
             c = OG if arrow == "+" else (AMB if arrow == "-" else GREY)
-            RT(img, 63, 13, f"{arrow}{abs(tr):.1f}", c)
+            RT(img, 63, 13, f"{arrow}{abs(tr):.2f}", c)
             RT(img, 63, 19, "3H", GREY)
         ser = v["series"]
         n = 64
         pts = [ser[int(i * (len(ser) - 1) / (n - 1))] for i in range(n)] if len(ser) > 1 else ser * n
         lo, hi = min(pts), max(pts)
-        span = max(0.3, hi - lo)
+        span = max(0.1, hi - lo)
         d = ImageDraw.Draw(img)
         top, bot = 40, 62
         for i, h in enumerate(pts):
@@ -561,7 +564,7 @@ class River64(S64):
             if (i + k * 4) % 16 == 0:
                 put(img, i, bot + 1, (60, 120, 200))
                 put(img, i + 1, bot, (60, 120, 200))
-        T(img, 0, 34, f"{hi:.1f} MAX", DIM)
+        T(img, 0, 34, f"{hi:.2f} MAX", DIM)
 
 
 @reg
@@ -920,7 +923,7 @@ class Ft8Ticker64(S64):
             y = 11 + 7 * i
             x = dec_row(img, y, d, mc)
             loc = d.get("loc") or {}
-            dist = (loc.get("dist") or "").replace("MI", "M").replace("KM", "K")
+            dist = (loc.get("dist") or "").replace("KM", "K")
             if dist and x + 4 + text_width(dist) <= 64:
                 RT(img, 63, y, dist, MID)
         hbar(img, 0, 46, 63, 46, (30, 24, 8))

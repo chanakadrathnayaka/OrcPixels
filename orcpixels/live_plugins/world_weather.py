@@ -1,7 +1,7 @@
 """World weather from Open-Meteo (open-meteo.com: free, keyless, non-commercial use,
 < 10,000 calls/day). Works anywhere; the NWS screens stay the US source. One request feeds
 all four screens (shared 10 min cache), polled every 15 min. Location = the home location
-(or FT8 home grid); units follow the country (US: F / mph, elsewhere C / km/h)."""
+(or FT8 home grid); Celsius and km/h everywhere."""
 from __future__ import annotations
 
 import datetime as dt
@@ -34,14 +34,9 @@ def wmo(code):
         return ("?", "cloudy")
 
 
-def metric() -> bool:
-    return T.country() != "US"
-
-
-def temp_col(t, metric_):
-    f = t * 9 / 5 + 32 if metric_ else t
-    for lim, c in ((32, (180, 220, 255)), (50, (120, 200, 255)), (65, (140, 245, 160)), (80, (255, 200, 40)), (95, (255, 120, 40))):
-        if f < lim:
+def temp_col(t_c):
+    for lim, c in ((0, (180, 220, 255)), (10, (120, 200, 255)), (18, (140, 245, 160)), (27, (255, 200, 40)), (35, (255, 120, 40))):
+        if t_c < lim:
             return c
     return (255, 50, 40)
 
@@ -52,14 +47,12 @@ class OpenMeteoFeed(LF.Feed):
 
     def fetch(self) -> dict:
         lat, lon = T.home_latlon()
-        m = metric()
         u = (f"{URL}?latitude={lat:.3f}&longitude={lon:.3f}"
              "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,"
              "wind_direction_10m,uv_index,is_day"
              "&hourly=temperature_2m,precipitation_probability,weather_code"
              "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max"
-             + ("" if m else "&temperature_unit=fahrenheit&wind_speed_unit=mph")
-             + "&timezone=auto&forecast_days=7&forecast_hours=24")
+             "&timezone=auto&forecast_days=7&forecast_hours=24")
         d = T.cached(self, u, 600.0)
         cur = d.get("current") or {}
         if cur.get("temperature_2m") is None:
@@ -74,7 +67,7 @@ class OpenMeteoFeed(LF.Feed):
                 for t, c, hi, lo, pp, uv in zip(dy.get("time") or [], dy.get("weather_code") or [],
                                                 dy.get("temperature_2m_max") or [], dy.get("temperature_2m_min") or [],
                                                 dy.get("precipitation_probability_max") or [], dy.get("uv_index_max") or [])]
-        return {"cur": cur, "hours": hours, "days": days, "metric": m, "tag": PLACE.home_tag(),
+        return {"cur": cur, "hours": hours, "days": days, "tag": PLACE.home_tag(),
                 "sunrise": (dy.get("sunrise") or [""])[0][11:16], "sunset": (dy.get("sunset") or [""])[0][11:16]}
 
 
@@ -107,14 +100,14 @@ class WxNow(T.ValueScreen):
     key, short, feed, category, color = "wxw_now", "WEATHER", NowFeed, "weather", COLOR
 
     def value(self, v, now):
-        c, m = v["cur"], v["metric"]
+        c = v["cur"]
         t = c["temperature_2m"]
         txt = wmo(c.get("weather_code"))[0]
-        wind = f"{LF.compass(c.get('wind_direction_10m'))} {T.num(c.get('wind_speed_10m'))}{'KMH' if m else 'MPH'}"
-        return {"big": f"{t:.0f}", "unit": "C" if m else "F", "label": v.get("tag") or "HOME", "sub": txt,
-                "col": temp_col(t, m), "icon": _icon(c.get("weather_code"), not c.get("is_day", 1)),
+        wind = f"{LF.compass(c.get('wind_direction_10m'))} {T.num(c.get('wind_speed_10m'))}KMH"
+        return {"big": f"{t:.0f}", "unit": "C", "label": v.get("tag") or "HOME", "sub": txt,
+                "col": temp_col(t), "icon": _icon(c.get("weather_code"), not c.get("is_day", 1)),
                 "right": txt[:9],
-                "extras": [("FEELS", f"{c.get('apparent_temperature', t):.0f}" + ("C" if m else "F"), None),
+                "extras": [("FEELS", f"{c.get('apparent_temperature', t):.0f}C", None),
                            ("WIND", wind, None), ("HUMID", f"{c.get('relative_humidity_2m', 0):.0f}%", None),
                            ("UV", f"{c.get('uv_index') or 0:.0f}", None)]}
 
@@ -124,8 +117,7 @@ class WxHourly(T.BarsScreen):
 
     def bars(self, v):
         hs = (v or {}).get("hours", [])[:12]
-        m = (v or {}).get("metric")
-        bars = [(h["t"][:2], h["temp"], RAINC if h["pop"] >= 50 else temp_col(h["temp"], m)) for h in hs]
+        bars = [(h["t"][:2], h["temp"], RAINC if h["pop"] >= 50 else temp_col(h["temp"])) for h in hs]
         rain = max((h["pop"] for h in hs), default=0)
         return ("NEXT 12H", bars, f"RAIN {rain}%" if rain else "DRY")
 
@@ -139,7 +131,7 @@ class WxHourly(T.BarsScreen):
         hs = (v or {}).get("hours", [])[:12]
         out = [("NEXT 12H", self.color)]
         for h in hs[::2]:
-            out += [(h["t"][:2] + "H", GREY), (f"{h['temp']:.0f}", temp_col(h["temp"], v.get("metric"))),
+            out += [(h["t"][:2] + "H", GREY), (f"{h['temp']:.0f}", temp_col(h["temp"])),
                     (f"{h['pop']}%" if h["pop"] else "", RAINC)]
         return out
 
@@ -189,7 +181,7 @@ class WxWeek(A.ListScreen):
             a = x0 + round((d["lo"] - lo) / span * (x1 - x0 - 8 * sc))
             b = x0 + round((d["hi"] - lo) / span * (x1 - x0 - 8 * sc))
             from PIL import ImageDraw
-            ImageDraw.Draw(img).rectangle((a, y + 1, max(a + 1, b), y + 3 * sc), fill=temp_col(d["hi"], v["metric"]))
+            ImageDraw.Draw(img).rectangle((a, y + 1, max(a + 1, b), y + 3 * sc), fill=temp_col(d["hi"]))
             if d["pop"] >= 30:
                 T.put(img, b + 2, y + 1, RAINC)
             if b + 12 * sc < ctx.w:

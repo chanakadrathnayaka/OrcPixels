@@ -257,18 +257,17 @@ def test_callsign_dxcc_fallback():
     assert G.dxcc("") is None
 
 
-def test_locate_labels_like_the_ticker():
-    l = G.locate("K7ABC", "DN13", "CN85")
-    assert (l["place"], l["dist"], l["dir"], l["src"]) == ("BOISE ID", "326MI", "SE", "grid")
-    assert G.locate("K7ABC", "DN13", "CN85", miles=False)["dist"] == "525KM"
+def test_locate_labels_like_the_ticker_in_km():
+    l = G.locate("K7ABC", "DN13", "CN85")                     # Ask: metric units, distances in km
+    assert (l["place"], l["dist"], l["dir"], l["src"]) == ("BOISE ID", "525KM", "SE", "grid")
     j = G.locate("JA8NRS", None, "CN85")
-    assert j["place"] == "JAPAN" and j["src"] == "dxcc" and j["dist"].endswith("MI") and j["dir"] == "NW"
+    assert j["place"] == "JAPAN" and j["src"] == "dxcc" and j["dist"].endswith("KM") and j["dir"] == "NW"
     u = G.locate("KC2GTR", None, "CN85")                       # US call, no grid: country only, no fake distance
     assert u["place"] == "USA" and u["dist"] == "" and u["lat"] is not None
 
 
-def test_home_grid_and_units_settings_relocate():
-    S.save({"livedata_ft8_home_grid": "FN31", "livedata_ft8_units": "km"})
+def test_home_grid_setting_relocates():
+    S.save({"livedata_ft8_home_grid": "FN31"})
     _, v = built()
     d = next(x for x in v["decodes"] if x["call"] == "KE4PMS")
     assert d["loc"]["dist"].endswith("KM") and d["loc"]["km"] < 1000
@@ -306,7 +305,7 @@ def test_validate_settings():
     assert FT.validate("livedata_ft8_source", "Serial") == "serial"
     assert FT.validate("livedata_ft8_mycall", "") == ""
     for k, bad in (("livedata_ft8_port", "COM9; rm"), ("livedata_ft8_baud", "1234"), ("livedata_ft8_mycall", "HELLO"),
-                   ("livedata_ft8_home_grid", "ZZ99"), ("livedata_ft8_source", "wifi"), ("livedata_ft8_units", "ft"),
+                   ("livedata_ft8_home_grid", "ZZ99"), ("livedata_ft8_source", "wifi"),
                    ("nope", "x")):
         with pytest.raises(ValueError):
             FT.validate(k, bad)
@@ -348,10 +347,10 @@ def test_ticker_text_has_mode_snr_call_place_distance():
     _, v = built(mycall="JA8NRS")
     segs = F8.ticker_segs(v)
     text = "".join(t for t, _ in segs)
-    assert text.startswith("FT8 +4 N7DNF >JA8NRS BILLINGS MT 677MI E")
+    assert text.startswith("FT8 +4 N7DNF >JA8NRS BILLINGS MT 1090KM E")         # Ask: distances in km
     assert any(t == "N7DNF" and c == F8.MAG for t, c in segs)             # my call: magenta
     cq = F8.entry_segs(next(d for d in v["decodes"] if d["call"] == "K5RJM"), "")
-    assert "".join(t for t, _ in cq).strip() == "FT8 -8 CQ K5RJM DALLAS TX 1649MI SE"
+    assert "".join(t for t, _ in cq).strip() == "FT8 -8 CQ K5RJM DALLAS TX 2653KM SE"
     assert dict((t, c) for t, c in cq)["CQ "] == SC.AMB
     assert F8.snr_col(4) != F8.snr_col(-12) != F8.snr_col(-20) and F8.snr_col(None) == SC.GREY
 

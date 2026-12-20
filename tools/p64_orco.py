@@ -197,7 +197,7 @@ def columbia(t, n):
 
 
 # ---------------------------------------------------------------- 6 crater
-@p64("p_orco_crater", n=24, ms=110, note="caldera rim, deep blue lake, Wizard Island, ripples + CRATER LAKE 1949 FT")
+@p64("p_orco_crater", n=24, ms=110, note="caldera rim, deep blue lake, Wizard Island, ripples + CRATER LAKE 594 M")
 def crater(t, n):
     f = canvas()
     d = ImageDraw.Draw(f)
@@ -213,7 +213,7 @@ def crater(t, n):
     for x in range(2, 62, 3):
         put(f, x, 7 + (x * 7) % 3, dim(CREAM, 0.7))
     t35c(f, 50, "CRATER LAKE", LPB)
-    t35c(f, 57, "1949 FT", CREAM)
+    t35c(f, 57, "594 M", CREAM)
     return f
 
 
@@ -507,7 +507,7 @@ def mthood(t, n):
     put(f, x, y, AMB)
     t35(f, 2, 2, "MT", CREAM)
     t35(f, 2, 9, "HOOD", CREAM)
-    t35c(f, 58, "11249 FT", dim(CREAM, 0.7))
+    t35c(f, 58, "3429 M", dim(CREAM, 0.7))
     return f
 
 

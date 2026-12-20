@@ -3,7 +3,7 @@
   "still": "p_orco_crater.png",
   "family": "orc_co",
   "title": "Crater Lake ripple",
-  "description": "Crater Lake: caldera rim, deep blue water, Wizard Island, ripples spreading from a drop + 'CRATER / LAKE / 1949 FT'",
+  "description": "Crater Lake: caldera rim, deep blue water, Wizard Island, ripples spreading from a drop + 'CRATER / LAKE / 594 M'",
   "live_data": false,
   "uses_oregon_outline": false,
   "uses_theorc_dev": false,
@@ -13,9 +13,9 @@
   "size": "64x64",
   "frames": 24,
   "frame_ms": 110,
-  "bytes": 18246,
+  "bytes": 18024,
   "loop": "seamless",
-  "layout64": "caldera rim, deep blue lake, Wizard Island, ripples + CRATER LAKE 1949 FT",
+  "layout64": "caldera rim, deep blue lake, Wizard Island, ripples + CRATER LAKE 594 M",
   "generator": "tools/make_presets64.py",
-  "created": "2026-10-08T19:32:47"
+  "created": "2026-12-20T14:55:45"
 }

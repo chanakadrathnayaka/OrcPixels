@@ -23,6 +23,11 @@
 - **Clock faces.** On the Clock screen, draw a digital or analog face, pick its colours, frame shape (plain, square, rounded, circle) and marks, and optionally add the date and a weather line (from your home location). The face is redrawn once a minute until something else takes the display. The display's own clock stays below it.
 - **To-do list.** Add, tick and delete tasks on the To-do tile in the Menu. They are saved on the PC and drawn on the sign: a small clock on top and the first five open tasks below, redrawn on every change and each minute.
 
+### Metric units on every screen
+- **Weather in Celsius and km/h.** The Live weather now and forecast screens, the clock face's weather line and the world weather screens show Celsius and km/h in every country. The US forecast is now asked for in Celsius and km/h; world weather no longer switches to Fahrenheit and mph in the US.
+- **Metres and kilometres.** Tide heights and river levels are in metres (river gauges that report feet are converted), aircraft altitude is in metres, and FT8 distances are in kilometres. The `livedata_ft8_units` setting is gone; a saved value is ignored.
+- **Presets.** The Crater Lake and Mount Hood presets show 594 M and 3429 M instead of feet.
+
 ## 0.2.7 (2026-11-10)
 
 ### Sign freezes and reconnect loops

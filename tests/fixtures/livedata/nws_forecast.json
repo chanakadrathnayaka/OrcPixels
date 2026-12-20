@@ -1,72 +1,72 @@
 {
  "properties": {
-  "updateTime": "2026-10-03T02:41:10+00:00",
+  "updateTime": "2026-12-20T21:40:55+00:00",
   "periods": [
    {
     "number": 1,
-    "name": "Tonight",
-    "isDaytime": false,
-    "temperature": 56,
-    "temperatureUnit": "F",
-    "windSpeed": "3 mph",
-    "windDirection": "NNW",
-    "shortForecast": "Mostly Clear",
-    "icon": "https://api.weather.gov/icons/land/night/few?size=medium"
+    "name": "This Afternoon",
+    "isDaytime": true,
+    "temperature": 6,
+    "temperatureUnit": "C",
+    "windSpeed": "9 km/h",
+    "windDirection": "E",
+    "shortForecast": "Rain",
+    "icon": "https://api.weather.gov/icons/land/day/rain,100?size=medium"
    },
    {
     "number": 2,
-    "name": "Saturday",
-    "isDaytime": true,
-    "temperature": 81,
-    "temperatureUnit": "F",
-    "windSpeed": "3 mph",
-    "windDirection": "NNW",
-    "shortForecast": "Sunny",
-    "icon": "https://api.weather.gov/icons/land/day/few?size=medium"
+    "name": "Tonight",
+    "isDaytime": false,
+    "temperature": 2,
+    "temperatureUnit": "C",
+    "windSpeed": "9 to 17 km/h",
+    "windDirection": "W",
+    "shortForecast": "Rain And Snow then Chance Rain And Snow",
+    "icon": "https://api.weather.gov/icons/land/night/snow,100/snow,40?size=medium"
    },
    {
     "number": 3,
-    "name": "Saturday Night",
-    "isDaytime": false,
-    "temperature": 56,
-    "temperatureUnit": "F",
-    "windSpeed": "3 mph",
-    "windDirection": "N",
-    "shortForecast": "Mostly Clear",
-    "icon": "https://api.weather.gov/icons/land/night/few?size=medium"
+    "name": "Monday",
+    "isDaytime": true,
+    "temperature": 6,
+    "temperatureUnit": "C",
+    "windSpeed": "9 to 15 km/h",
+    "windDirection": "SW",
+    "shortForecast": "Rain And Snow",
+    "icon": "https://api.weather.gov/icons/land/day/snow,80/snow,90?size=medium"
    },
    {
     "number": 4,
-    "name": "Sunday",
-    "isDaytime": true,
-    "temperature": 82,
-    "temperatureUnit": "F",
-    "windSpeed": "2 mph",
-    "windDirection": "N",
-    "shortForecast": "Sunny",
-    "icon": "https://api.weather.gov/icons/land/day/few?size=medium"
+    "name": "Monday Night",
+    "isDaytime": false,
+    "temperature": 2,
+    "temperatureUnit": "C",
+    "windSpeed": "9 km/h",
+    "windDirection": "SW",
+    "shortForecast": "Rain And Snow Likely",
+    "icon": "https://api.weather.gov/icons/land/night/snow,60/snow,40?size=medium"
    },
    {
     "number": 5,
-    "name": "Sunday Night",
-    "isDaytime": false,
-    "temperature": 58,
-    "temperatureUnit": "F",
-    "windSpeed": "2 mph",
-    "windDirection": "N",
-    "shortForecast": "Partly Cloudy",
-    "icon": "https://api.weather.gov/icons/land/night/sct?size=medium"
+    "name": "Tuesday",
+    "isDaytime": true,
+    "temperature": 6,
+    "temperatureUnit": "C",
+    "windSpeed": "6 km/h",
+    "windDirection": "SSW",
+    "shortForecast": "Chance Rain And Snow",
+    "icon": "https://api.weather.gov/icons/land/day/snow,30/snow,20?size=medium"
    },
    {
     "number": 6,
-    "name": "Monday",
-    "isDaytime": true,
-    "temperature": 77,
-    "temperatureUnit": "F",
-    "windSpeed": "1 to 5 mph",
-    "windDirection": "NNW",
-    "shortForecast": "Mostly Sunny",
-    "icon": "https://api.weather.gov/icons/land/day/sct?size=medium"
+    "name": "Tuesday Night",
+    "isDaytime": false,
+    "temperature": 2,
+    "temperatureUnit": "C",
+    "windSpeed": "4 km/h",
+    "windDirection": "SSE",
+    "shortForecast": "Mostly Cloudy",
+    "icon": "https://api.weather.gov/icons/land/night/bkn?size=medium"
    }
   ]
  }

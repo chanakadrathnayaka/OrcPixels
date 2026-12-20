@@ -199,6 +199,11 @@ class Screen:
         raise NotImplementedError
 
 
+def temp_col(t_c):
+    """Cold (under 7 C) light blue, hot (29 C and up) amber, else cream."""
+    return CREAM if t_c is None else (LPB if t_c < 7 else (AMB if t_c >= 29 else CREAM))
+
+
 class WxNow(Screen):
     key, short, feed = "wx_now", PLACE.Lbl(lambda: f"{PLACE.home_tag()} WX"), LF.NwsNow
 
@@ -208,15 +213,15 @@ class WxNow(Screen):
     def draw(self, img, v, k, now):
         cond = cond_of(v.get("desc", ""), v.get("night"))
         wx_icon(img, 0, 2, cond, v.get("night"), k)
-        t = v.get("temp_f")
-        tc = LPB if t is not None and t < 45 else (AMB if t is not None and t >= 85 else CREAM)
+        t = v.get("temp_c")
+        tc = temp_col(t)
         x = big(img, 13, 0, "--" if t is None else f"{t}", tc)
         txt(img, x, 1, "\u00b0", tc)
-        wind = "CALM" if not v.get("wind_mph") else f"{v.get('wind_dir', '')} {v['wind_mph']}MPH"
+        wind = "CALM" if not v.get("wind_kmh") else f"{v.get('wind_dir', '')} {v['wind_kmh']}KMH"
         if text_width(wind) > 29:
-            wind = f"{v.get('wind_dir', '')}{v['wind_mph']}MPH"
+            wind = f"{v.get('wind_dir', '')}{v['wind_kmh']}KMH"
         if text_width(wind) > 29:
-            wind = f"{v.get('wind_dir', '')}{v['wind_mph']}"
+            wind = f"{v.get('wind_dir', '')}{v['wind_kmh']}"
         rtxt(img, 63, 1, fit(wind, 29), LPB)
         p = page_of(k, 3, self.per)
         line = [SHORT[cond], f"RH {v['rh']}%" if v.get("rh") is not None else "RH --",
@@ -524,8 +529,8 @@ class AircraftScreen(Screen):
         c = cl[page_of(k, self.pages(v), self.per) % len(cl)]
         xr = max(x + 10, 40)
         txt(img, xr, 0, fit(c["call"], 63 - xr), AMB)
-        alt = c.get("alt_ft")
-        alt_s = "--" if alt is None else (f"FL{alt // 100:03d}" if alt >= 18000 else f"{alt}FT")
+        alt = c.get("alt_m")
+        alt_s = "--" if alt is None else f"{alt}M"
         txt(img, xr, 6, fit(alt_s, 63 - xr), LPB)
         txt(img, xr, 11, fit(f"{c['km']:.0f}KM", 63 - xr), GREY)
 
@@ -541,7 +546,7 @@ class TidesScreen(Screen):
         hs = [LF.tide_height(ev, now + (x - 6) * 1800) for x in range(40)]       # -3 h .. +16.5 h
         known = [h for h in hs if h is not None]
         lo, hi = (min(known), max(known)) if known else (0, 1)
-        span = max(0.5, hi - lo)
+        span = max(0.15, hi - lo)
         d = ImageDraw.Draw(img)
         for x, h in enumerate(hs):
             if h is None:
@@ -560,7 +565,18 @@ class TidesScreen(Screen):
         e = nxt[min(page_of(k, 2, self.per), len(nxt) - 1)]
         txt(img, 43, 0, "HIGH" if e["type"] == "H" else "LOW", AMB if e["type"] == "H" else LPB)
         txt(img, 43, 6, fit(LF.hm12(e["t"]), 21), CREAM)
-        txt(img, 43, 11, fit(f"{e['v']:.1f}FT", 21), OG2)
+        txt(img, 43, 11, fit(tide_m(e["v"]), 21), OG2)
+
+
+def tide_m(v: float) -> str:
+    """Tide height to 0.1 m; a low just under datum (-0.04 m) reads 0.0M, not -0.0M."""
+    s = f"{v:.1f}"
+    return ("0.0" if s == "-0.0" else s) + "M"
+
+
+def trend_arrow(tr_m: float) -> str:
+    """River change over 3 h: under 1.5 cm either way counts as steady."""
+    return "+" if tr_m > 0.015 else ("-" if tr_m < -0.015 else "=")
 
 
 class RiverScreen(Screen):
@@ -574,7 +590,7 @@ class RiverScreen(Screen):
         n = 36
         pts = [ser[int(i * (len(ser) - 1) / (n - 1))] for i in range(n)] if len(ser) > 1 else ser * n
         lo, hi = min(pts), max(pts)
-        span = max(0.3, hi - lo)
+        span = max(0.1, hi - lo)
         d = ImageDraw.Draw(img)
         for x, h in enumerate(pts):
             y = 15 - int(round((h - lo) / span * 7))
@@ -585,12 +601,12 @@ class RiverScreen(Screen):
             if (x + k * 3) % 12 == 0:
                 put(img, x, 15, (60, 120, 200))
         txt(img, 0, 0, PLACE.river_tag(), OG2)
-        txt(img, 39, 7, f"{v['ft']:.1f}", CREAM)
-        txt(img, 39 + text_width(f"{v['ft']:.1f}") + 2, 7, "FT", GREY)
+        txt(img, 37, 7, f"{v['level_m']:.2f}", CREAM)
+        txt(img, 37 + text_width(f"{v['level_m']:.2f}") + 2, 7, "M", GREY)
         tr = v.get("trend")
         if tr is not None:
-            arrow = "+" if tr > 0.05 else ("-" if tr < -0.05 else "=")
-            txt(img, 39, 12 - 1, fit(f"{arrow}{abs(tr):.1f} 3H", 25), OG if arrow == "+" else (AMB if arrow == "-" else GREY))
+            arrow = trend_arrow(tr)
+            txt(img, 37, 12 - 1, fit(f"{arrow}{abs(tr):.2f} 3H", 27), OG if arrow == "+" else (AMB if arrow == "-" else GREY))
 
 
 class SunMoonScreen(Screen):

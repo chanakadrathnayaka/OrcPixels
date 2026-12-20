@@ -15,7 +15,7 @@ GOLDEN = ROOT / "tests/golden/widgets.json"
 FIX = ROOT / "tests/fixtures"
 
 NOW = dt.datetime(2026, 12, 19, 19, 42)
-WX = {"temp_f": 52, "desc": "Mostly Cloudy", "night": True}
+WX = {"temp_c": 11, "desc": "Mostly Cloudy", "night": True}
 CAL_NOW = dt.datetime(2026, 12, 19, 20, 0, tzinfo=dt.timezone.utc).timestamp()
 SIZES = {"small": (32, 32), "wide": (64, 32), "tall": (32, 64), "full": (64, 64)}
 
