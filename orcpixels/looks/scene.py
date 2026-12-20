@@ -5,7 +5,8 @@ import datetime as dt
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .sky import design_hour, is_night, moon_phase_now, slot_start
+from .canvas import text_w
+from .sky import design_hour, is_night, moon_phase_now, next_sun_event, slot_start
 
 # The eight conditions the weather screen knows (weather.CONDITIONS) -> what the cards draw.
 # wx is the card's sky key; sun says whether a cloudy sky shows the sun, fog adds the mist layer.
@@ -40,6 +41,7 @@ class Scene:
     date: Optional[str] = None                # "SUN 20 DEC", None hides it
     page_top: Optional[str] = None            # the calendar page's header, "SUN DEC"
     page_day: Optional[str] = None            # and its big day number, "20"
+    next_sun: Optional[tuple] = None          # ("RISE" or "SET", hour, minute): the home's next sun event
     sky: dict = field(init=False)
 
     def __post_init__(self) -> None:
@@ -73,8 +75,12 @@ def for_clock(now: dt.datetime, condition: str, h24: bool, show_date: bool) -> S
     tints it."""
     now = now.replace(second=0, microsecond=0)
     return Scene(h=design_hour(now), condition=condition, t=0, phase=moon_phase_now(now), hour=now.hour,
-                 minute=now.minute, h24=h24, date=f"{now.strftime('%a').upper()} {now.day} {now.strftime('%b').upper()}"
-                 if show_date else None)
+                 minute=now.minute, h24=h24, next_sun=next_sun_event(now),
+                 date=f"{now.strftime('%a').upper()} {now.day} {now.strftime('%b').upper()}" if show_date else None)
+
+
+def hm(hour: int, minute: int, h24: bool) -> str:
+    return f"{hour if h24 else (hour % 12 or 12)}:{minute:02d}"
 
 
 def for_calendar(now: dt.datetime) -> Scene:
@@ -86,8 +92,24 @@ def for_calendar(now: dt.datetime) -> Scene:
 
 
 def clock_text(s: Scene) -> str:
-    h = s.hour if s.h24 else (s.hour % 12 or 12)
-    return f"{h}:{s.minute:02d}"
+    return hm(s.hour, s.minute, s.h24)
+
+
+def sun_line(s: Scene) -> Optional[str]:
+    """'SET 4:18' (12-hour) or 'RISE 7:58' for the home's next sunrise or sunset, None without one."""
+    if s.next_sun is None:
+        return None
+    word, hour, minute = s.next_sun
+    return f"{word} {hm(hour, minute, s.h24)}"
+
+
+def hilo(s: Scene, room: int) -> str:
+    """'H12 L5' (just one half when the other is missing), squeezed to '12/5' when wider than `room`."""
+    parts = [p for p in (f"H{s.high}" if s.high is not None else "", f"L{s.low}" if s.low is not None else "") if p]
+    full = " ".join(parts)
+    if text_w(full) <= room or len(parts) < 2:
+        return full
+    return f"{s.high}/{s.low}"
 
 
 def deg(t: int) -> str:

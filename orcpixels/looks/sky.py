@@ -82,6 +82,29 @@ def design_hour(now: dt.datetime) -> float:
     return (DUSK + u / night * (24 - DUSK + DAWN)) % 24
 
 
+def next_sun_event(now: dt.datetime) -> Optional[tuple[str, int, int]]:
+    """The home's next sunrise or sunset after `now` as ("RISE" or "SET", hour, minute) in local
+    time; None without a home or where the sun does not rise and set."""
+    from .. import place as PLACE
+    from ..sources import livefeeds as LF
+    home = PLACE.home()
+    if home is None:
+        return None
+    t = now.timestamp()
+    events = []
+    for k in (0, 1):
+        rise, sset = LF.sun_times(now.date() + dt.timedelta(days=k), *home)
+        if rise is None or sset is None:
+            return None
+        events += [(rise, "RISE"), (sset, "SET")]
+    upcoming = [e for e in events if e[0] > t]
+    if not upcoming:
+        return None
+    ts, word = min(upcoming)
+    d = PLACE.local(ts)
+    return word, d.hour, d.minute
+
+
 def slot_start(now: dt.datetime) -> dt.datetime:
     """`now` rounded down to the quarter hour, so the sky changes in whole steps."""
     return now.replace(minute=now.minute // SLOT_MIN * SLOT_MIN, second=0, microsecond=0)

@@ -6,7 +6,7 @@ from typing import Callable, Optional
 
 from PIL import Image
 
-from . import catclock, glass, moonpage
+from . import catclock, dayarc, glass, hearth, moonpage, nook, terrarium
 from .canvas import Canvas
 from .scene import Scene
 
@@ -26,7 +26,11 @@ class Look:
 
 LOOKS: dict[str, Look] = {lk.id: lk for lk in (
     Look("glass", "Glass forecast", "weather", glass.PALETTE, glass.LOOP, glass.FRAME_MS, glass.draw),
+    Look("nook", "Window nook", "weather", nook.PALETTE, nook.LOOP, nook.FRAME_MS, nook.draw),
+    Look("jar", "Terrarium", "weather", terrarium.PALETTE, terrarium.LOOP, terrarium.FRAME_MS, terrarium.draw),
     Look("cat", "Nap cat clock", "clock", catclock.PALETTE, 1, 1000, catclock.draw),
+    Look("hearth", "Hearth", "clock", hearth.PALETTE, 1, 1000, hearth.draw),
+    Look("arc", "Day arc", "clock", dayarc.PALETTE, 1, 1000, dayarc.draw),
     Look("moon", "Moon page", "calendar", moonpage.PALETTE, 1, 1000, moonpage.draw),
 )}
 

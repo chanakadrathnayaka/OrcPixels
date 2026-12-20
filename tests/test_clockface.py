@@ -290,3 +290,25 @@ def test_preview_route_takes_a_look(app):
     assert asgi(app, "GET", "/api/clockface/preview.png", query="look=glass")[0] == 422
     st, body = asgi(app, "GET", "/api/clockface")
     assert st == 200 and body["config"]["look"] == "classic"
+
+
+@pytest.mark.parametrize("look", ["hearth", "arc"])
+def test_cozy_clock_looks_follow_24_hour_and_date_and_ignore_the_classic_controls(look, app):
+    """Intent (ORCP-62): Hearth and Day arc follow FaceConfig's 24-hour and Date."""
+    NOON = NOW.replace(hour=15, minute=7)
+    img = CF.render(CF.FaceConfig(look=look, format_24=False), NOON)
+    assert img.size == (64, 64) and img.tobytes() != CF.render(CF.FaceConfig(), NOON).tobytes()
+    assert CF.render(CF.FaceConfig(look=look, format_24=True), NOON).tobytes() != img.tobytes()
+    assert CF.render(CF.FaceConfig(look=look, format_24=False, show_date=False), NOON).tobytes() != img.tobytes()
+    assert CF.render(CF.FaceConfig(look=look, color="#ff0000", shape="square", background="dusk"), NOON).tobytes() \
+        == CF.render(CF.FaceConfig(look=look, color="#00ff00", shape="rounded", layout="stacked"), NOON).tobytes()
+    st, png = asgi(app, "GET", "/api/clockface/preview.png", query=f"look={look}")
+    assert st == 200 and png[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+def test_day_arc_shows_a_sun_line_only_with_a_home_location(monkeypatch):
+    from orcpixels import place as PLACE
+    cfg = CF.FaceConfig(look="arc", show_date=False)
+    with_home = CF.render(cfg, NOW)
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lat", 999)
+    assert CF.render(cfg, NOW).tobytes() != with_home.tobytes()
