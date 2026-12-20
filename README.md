@@ -3,8 +3,9 @@
 A local studio and live-data driver for **iPixel Color** Bluetooth LED signs (the cheap
 `LED_BLE_*` panels: 64x16 flexible strips, 64x64 matrices and friends).
 
-* Web UI on your own machine (no cloud, no account): presets, a pixel creator, image / GIF
-  converter, text, brightness and power, saved playlists on the sign.
+* Web UI on your own machine (no cloud, no account), for 64x64 displays: Home (what is
+  showing, text, weather, Live, OrcSDR), Clock and to-do, and Settings, with power, brightness
+  and connection always at the top.
 * **Several signs at once**: each display has its own size, rotation, settings and playlists.
 * **Curated layouts per size**: every preset and live screen has a hand-made 64x64 version as
   well as the 64x16 one, and every animation loops seamlessly.
@@ -45,9 +46,9 @@ your config, and are safe to re-run.
    `.venv/bin/python -m orcpixels serve`, or use the shortcut / `tools/launch_orcpixels.*`.
 2. Open <http://127.0.0.1:8765>. The server binds to 127.0.0.1 only.
 3. Close the iPixel phone app (a sign takes one BLE connection), power the sign on, then
-   **Scan / add display** in the status panel, pick your sign and give its size. Signs are
+   **Scan for displays** in Settings, pick your sign and give its size. Signs are
    only ever connected by the address you saved, never "whatever LED_BLE_* is nearby".
-4. Optional, in the **Live** tab's feed settings: home latitude / longitude, a short place
+4. Optional, in **Settings**: home latitude / longitude, a short place
    tag, time zone, and the stations you want (NWS station, tide station, USGS river gauge,
    GitHub user, RSS URLs, X handle and token, OrcSDR URL / serial port for FT8).
    Screens whose source isn't set stay on a "not configured" screen. The FT8 screens find
@@ -167,11 +168,11 @@ See [docs/](docs/README.md), in particular [docs/DESIGN.md](docs/DESIGN.md): how
 
 ## Animated GIF import
 
-Image Converter: drop a GIF (or click to choose). Every frame is decoded with its own timing (partial frames and disposal are composited), and the source line shows the frame count, length and loop count. Trim start/end, speed (0.25x to 4x), fps, max frames, layout (adaptive / contain / crop at the selected display's size), colours and seamless-loop fixes (ping-pong, crossfade). "Fit to the sign's limits" keeps BLE uploads within the 15 KB / 64-frame budget: fewer colours first, then every other frame at double the frame time, so the speed and loop stay the same. "Save as preset" writes it to your presets (the 64x64 set on a 64x64 sign) and keeps the original GIF in the Library folder under `imports/`. "+ playlist" then adds it to the playlist editor.
+The web page no longer has the image converter. The converter routes (`/api/studio/*`) remain in the server for scripts, and `python -m orcpixels gif file.gif` sends a GIF directly.
 
 ## Live sources by category
 
-The Live tab groups 61 code-rendered screens into Apps, Weather, Markets & Money, News, Space & Science, Ham Radio, Sports, Entertainment and Time & Local. Each category is collapsible, there is a search box, and each screen has its own on switch. Sports covers ESPN scoreboards for nine leagues, plus Live now and My teams. Entertainment covers the TVMaze schedule (airing now, tonight, streaming, premieres, top rated, my shows), iTunes charts and Wikipedia trending. None of them needs a key. New categories and sources are plugins: see [docs/LIVE_SOURCES.md](docs/LIVE_SOURCES.md).
+Live groups 61 code-rendered screens into Apps, Weather, Markets & Money, News, Space & Science, Ham Radio, Sports, Entertainment and Time & Local. Pick the screens to run on Home. Sports covers ESPN scoreboards for nine leagues, plus Live now and My teams. Entertainment covers the TVMaze schedule (airing now, tonight, streaming, premieres, top rated, my shows), iTunes charts and Wikipedia trending. None of them needs a key. New categories and sources are plugins: see [docs/LIVE_SOURCES.md](docs/LIVE_SOURCES.md).
 
 ## Updates
 
