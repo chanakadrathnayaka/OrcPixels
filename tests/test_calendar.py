@@ -217,6 +217,22 @@ def test_failed_fetch_keeps_last_events_and_never_shows_the_link(link, monkeypat
     assert "(link)" in f.error
 
 
+def test_webcal_link_is_hidden_in_errors_that_quote_the_https_address(link, monkeypatch):
+    S.save({C.SETTING: "webcal://p01-caldav.example.com/published/SECRETwebcalTOKEN"})
+
+    def boom(url, headers, timeout):
+        raise OSError(f"timed out reaching {url}")
+    monkeypatch.setattr(C.LF, "HTTP", boom)
+    f = C.IcsFeed()
+    asyncio.run(f.refresh())
+    assert f.error and "SECRETwebcalTOKEN" not in f.error and "(link)" in f.error
+
+
+def test_daily_rule_whose_weekday_never_matches_ends_instead_of_spinning():
+    # every 7th day from a Tuesday is always a Tuesday, so BYDAY=MO matches nothing
+    assert days_of("FREQ=DAILY;INTERVAL=7;BYDAY=MO") == []
+
+
 # ------------------------------------------------------------------ on the sign
 class FakeSign:
     def __init__(self):

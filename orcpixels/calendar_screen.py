@@ -274,7 +274,7 @@ def occurrences(start: dt.datetime, rule: dict, limit: dt.datetime, until_ts: Op
     def gen() -> Iterator[dt.datetime]:
         if freq == "DAILY":
             d = start
-            while True:
+            while d <= limit:        # also ends a rule whose BYDAY never matches (INTERVAL a multiple of 7)
                 if not bd or d.weekday() in {wd for _, wd in bd}:
                     yield d
                 d += dt.timedelta(days=interval)
@@ -420,6 +420,13 @@ def normalise_url(url: str) -> str:
     return u
 
 
+def redact(msg: str, *links: str) -> str:
+    """Error text with every form of the secret link (as pasted, and as requested) hidden."""
+    for u in sorted({x for x in links if x}, key=len, reverse=True):
+        msg = msg.replace(u, "(link)")
+    return msg
+
+
 def host_of(url: str) -> str:
     return urllib.parse.urlsplit(url).hostname or ""
 
@@ -441,7 +448,7 @@ class IcsFeed(LF.Feed):
             data = self.get(normalise_url(link), {"Accept": "text/calendar, */*;q=0.5"})
             return build_reading(data.decode("utf-8-sig", "replace"), time.time())
         except Exception as e:  # noqa: BLE001
-            raise RuntimeError(f"{type(e).__name__}: {str(e).replace(link, '(link)')}") from None
+            raise RuntimeError(f"{type(e).__name__}: {redact(str(e), link, normalise_url(link))}") from None
 
 
 def build_reading(text: str, now: float) -> dict:
@@ -660,7 +667,7 @@ def install(app, sign, auto, live_engines) -> CalendarEngine:
     @app.post("/api/calendar/source")
     async def set_source(r: SourceReq):
         """Save the ICS link after reading it once; an unreadable link is not saved."""
-        url = r.url.strip()
+        raw = url = r.url.strip()
         if not url:
             await eng.stop()
             S.save({SETTING: ""})
@@ -671,7 +678,7 @@ def install(app, sign, auto, live_engines) -> CalendarEngine:
             data = await asyncio.to_thread(LF.HTTP, url, {"Accept": "text/calendar, */*;q=0.5"}, LF.HTTP_TIMEOUT_S)
             reading = build_reading(data.decode("utf-8-sig", "replace"), time.time())
         except Exception as e:  # noqa: BLE001
-            raise HTTPException(422, f"could not read that link: {str(e).replace(url, '(link)')[:160]}")
+            raise HTTPException(422, f"could not read that link: {redact(str(e), raw, url)[:160]}")
         S.save({SETTING: url})
         eng.feed.value, eng.feed.ok_at, eng.feed.attempt_at = reading, time.time(), time.time()
         eng.feed.error, eng.feed.fails = None, 0
