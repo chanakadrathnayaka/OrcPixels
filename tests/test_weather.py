@@ -347,3 +347,217 @@ def test_show_weather_when_environment_canada_fails_is_502_naming_the_feed(monke
     app.state.weather.feed.value = None
     st, r = asgi(app, "POST", "/api/weather/show")
     assert st == 502 and "Environment Canada" in r["detail"] and "timed out" in r["detail"]
+
+
+# ---- looks (ORCP-61): forecast data, the saved look, the engine and the routes
+import hashlib
+import datetime as dt
+
+from orcpixels import looks as LOOKS
+from orcpixels import settings as S
+from tests import widget_samples as WS
+
+FORECAST = json.loads((Path(__file__).parent / "fixtures/weather/ec_vancouver_forecast.json").read_text())["features"][0]
+CLASSIC_GIFS = json.loads((Path(__file__).parent / "golden/classic_weather_gifs.json").read_text())
+
+
+@pytest.fixture
+def settings_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(S, "PATH", tmp_path / "settings.json")
+    return tmp_path / "settings.json"
+
+
+def test_parse_reads_todays_high_tonights_low_and_the_next_four_hours():
+    """A real city page (West Vancouver, 21:00Z): the high is Today's, the low Tonight's, and the
+    hours are the four after the current reading, their conditions through classify."""
+    r = W.parse(FORECAST)
+    assert (r["high_c"], r["low_c"]) == (4, 0)
+    assert r["hourly"] == [{"temp_c": 4, "condition": "cloudy"}] * 3 + [{"temp_c": 3, "condition": "snow"}]
+    assert r["temp_c"] == 3 and r["at"] == "2026-12-20T21:00:00Z"        # 2.7 read at the station
+
+
+def test_an_evening_page_has_tomorrows_high_and_a_missing_forecast_is_none():
+    f = copy.deepcopy(FORECAST)
+    fc = f["properties"]["forecastGroup"]["forecasts"]
+    del fc[0]                                                           # no "Today" after the afternoon
+    assert (W.parse(f)["high_c"], W.parse(f)["low_c"]) == (3, 0)       # Monday's high, Tonight's low
+    f["properties"]["forecastGroup"]["forecasts"] = []
+    r = W.parse(f)
+    assert r["high_c"] is None and r["low_c"] is None
+    f["properties"]["hourlyForecastGroup"]["hourlyForecasts"][2].pop("temperature")
+    assert W.parse(f)["hourly"][2]["temp_c"] is None                     # one missing value stays None
+
+
+def test_the_trimmed_fixture_and_a_short_hourly_list_give_none():
+    r = W.parse(FEATURE)                                                 # the older, trimmed city page
+    assert r["high_c"] is None and r["low_c"] is None and r["hourly"] is None
+    f = copy.deepcopy(FORECAST)
+    f["properties"]["hourlyForecastGroup"]["hourlyForecasts"] = f["properties"]["hourlyForecastGroup"]["hourlyForecasts"][:3]
+    assert W.parse(f)["hourly"] is None
+
+
+def test_classic_loops_are_byte_identical_to_before_looks_existed():
+    """Digests taken from the code before this change (tests/golden/classic_weather_gifs.json)."""
+    readings = WS.weather_readings()
+    for cond in W.CONDITIONS:
+        assert hashlib.sha256(W.render_gif(readings[cond])).hexdigest()[:16] == CLASSIC_GIFS[cond], cond
+        assert W.render_gif(readings[cond], "classic") == W.render_gif(readings[cond], None)
+        assert W.render_gif(readings[cond], "no-such-look") == W.render_gif(readings[cond])
+
+
+def test_a_look_draws_at_64x64_only_and_the_smaller_sizes_do_not_change():
+    r = W.parse(FORECAST)
+    assert W.render(r, 0, look="glass").tobytes() != W.render(r, 0).tobytes()
+    for size in ("small", "wide", "tall"):
+        assert W.render(r, 0, size=size, look="glass").tobytes() == W.render(r, 0, size=size).tobytes()
+
+
+def test_a_looks_gif_uses_the_looks_frames_and_time_and_stays_in_the_budget():
+    r = W.parse(FORECAST)
+    gif = W.render_gif(r, "glass")
+    im = Image.open(io.BytesIO(gif))
+    glass = LOOKS.LOOKS["glass"]
+    assert im.n_frames == glass.frames and im.info["duration"] == glass.frame_ms and len(gif) <= 15 * 1024
+
+
+def test_no_look_is_saved_until_one_is_chosen_and_an_unknown_saved_one_is_classic(settings_file):
+    assert W.load_look() == "classic"
+    settings_file.write_text(json.dumps({"home_lat": 50.0}))              # a settings file from before looks
+    assert W.load_look() == "classic"
+    W.save_look("glass")
+    saved = json.loads(settings_file.read_text())
+    assert saved["weather"] == {"look": "glass"} and saved["home_lat"] == 50.0 and W.load_look() == "glass"
+    settings_file.write_text(json.dumps({"weather": {"look": "deleted-look"}}))
+    assert W.load_look() == "classic"
+    settings_file.write_text(json.dumps({"weather": "garbage"}))
+    assert W.load_look() == "classic"
+
+
+def test_engine_redraws_a_look_each_quarter_hour_and_when_the_look_changes(settings_file, monkeypatch):
+    """Intent (ORCP-58): redraw on a reading change or the 15-minute sky slot; classic redraws as
+    before (reading changes only); choosing a look redraws at once."""
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lat", 49.327)
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lon", -123.16)
+    t0 = dt.datetime(2026, 12, 20, 17, 31, tzinfo=dt.timezone.utc).timestamp()
+    clock = [t0]
+
+    async def go():
+        sign = FakeSign()
+        eng = W.WeatherEngine(sign, FakeAuto(), lambda: [], feed=StubFeed(), clock=lambda: clock[0])
+        await eng.start()
+        r = eng.reading()
+        assert not eng.stale(r) and len(sign.sent) == 1                  # classic: nothing to do
+        clock[0] += 3600
+        assert not eng.stale(r)                                          # an hour later, same classic picture
+        await eng.set_look("glass")                                      # choosing a look draws it now
+        assert len(sign.sent) == 2 and Image.open(io.BytesIO(sign.sent[1])).n_frames == LOOKS.LOOKS["glass"].frames
+        assert not eng.stale(eng.reading())
+        clock[0] = (clock[0] // 900) * 900 + 60                          # just inside a quarter hour
+        sign.sent.clear()
+        await eng._show()
+        clock[0] += 5 * 60                                               # still the same quarter hour
+        assert not eng.stale(eng.reading())
+        clock[0] = (clock[0] // 900 + 1) * 900                           # the next quarter hour
+        assert eng.stale(r)
+        await eng._show()
+        assert not eng.stale(r)
+        eng.feed.value = {**eng.feed.value, "high_c": 9}                 # the forecast changed
+        assert eng.stale(eng.feed.value)
+        await eng.stop()
+    asyncio.run(go())
+
+
+def test_choosing_a_look_with_the_screen_off_only_saves_it(settings_file):
+    async def go():
+        sign = FakeSign()
+        eng = W.WeatherEngine(sign, FakeAuto(), lambda: [], feed=StubFeed())
+        await eng.set_look("glass")
+        assert sign.sent == [] and W.load_look() == "glass"
+    asyncio.run(go())
+
+
+def test_a_look_chosen_while_the_link_is_down_is_resent_when_it_returns(settings_file, monkeypatch):
+    real_sleep = asyncio.sleep
+
+    async def quick(d, *a):
+        await real_sleep(0.02 if d in (1.0, 30.0) else d)
+    monkeypatch.setattr(W.asyncio, "sleep", quick)
+
+    async def go():
+        sign = FakeSign()
+        eng = W.WeatherEngine(sign, FakeAuto(), lambda: [], feed=StubFeed())
+        await eng.start()
+        sign.resume_hint = eng.hint
+        sign.connected = False
+        await eng.set_look("glass")
+        assert len(sign.sent) == 1 and eng.resend and W.load_look() == "glass"
+        sign.connected = True
+        for _ in range(100):
+            if len(sign.sent) == 2:
+                break
+            await real_sleep(0.02)
+        assert len(sign.sent) == 2 and Image.open(io.BytesIO(sign.sent[1])).n_frames == LOOKS.LOOKS["glass"].frames
+        await eng.stop()
+    asyncio.run(go())
+
+
+def test_a_look_change_is_sent_once_even_when_the_loop_wakes_during_the_send(settings_file, monkeypatch):
+    """The send takes about 12 s on a real sign; the 30 s loop must not queue the same GIF behind it."""
+    real_sleep = asyncio.sleep
+
+    async def quick(d, *a):
+        await real_sleep(0.02 if d == 30.0 else d)
+    monkeypatch.setattr(W.asyncio, "sleep", quick)
+
+    class SlowSign(FakeSign):
+        async def send_gif(self, gif, first):
+            await real_sleep(0.3)
+            await super().send_gif(gif, first)
+
+    async def go():
+        sign = SlowSign()
+        noon = dt.datetime(2026, 12, 20, 20, 0, tzinfo=dt.timezone.utc).timestamp()
+        eng = W.WeatherEngine(sign, FakeAuto(), lambda: [], feed=StubFeed(), clock=lambda: noon)
+        await eng.start()
+        sign.resume_hint = eng.hint
+        await eng.set_look("glass")
+        await real_sleep(0.8)                              # the loop wakes many times meanwhile
+        assert len(sign.sent) == 2
+        await eng.stop()
+    asyncio.run(go())
+
+
+def test_routes_list_the_looks_save_one_and_preview_it(settings_file):
+    from orcpixels.web import create_app
+    app = create_app(address=None)
+    feed = app.state.weather.feed
+    feed.value, feed.ok_at, feed.attempt_at = W.parse(FORECAST), time.time(), time.time()
+    st, r = asgi(app, "GET", "/api/weather")
+    assert st == 200 and r["look"] == "classic"
+    assert r["looks"] == [{"id": "classic", "name": "Classic"}, {"id": "glass", "name": "Glass forecast"}]
+    st, r = asgi(app, "POST", "/api/weather/look", {"look": "glass"})
+    assert st == 200 and r["look"] == "glass" and json.loads(settings_file.read_text())["weather"]["look"] == "glass"
+    st, r = asgi(app, "POST", "/api/weather/look", {"look": "hearth"})
+    assert st == 422 and json.loads(settings_file.read_text())["weather"]["look"] == "glass"
+    st, glass = asgi(app, "GET", "/api/weather/preview.png", query="scale=1&condition=rain")        # the saved look
+    st2, classic = asgi(app, "GET", "/api/weather/preview.png", query="scale=1&condition=rain&look=classic")
+    assert st == st2 == 200 and Image.open(io.BytesIO(glass)).size == (64, 64) and glass != classic
+    assert Image.open(io.BytesIO(classic)).tobytes() == W.render({**feed.value, "condition": "rain"}).tobytes()
+    st, big = asgi(app, "GET", "/api/weather/preview.png", query="scale=3&look=glass&frame=2")
+    assert st == 200 and Image.open(io.BytesIO(big)).size == (192, 192)
+    n = LOOKS.LOOKS["glass"].frames
+    again = asgi(app, "GET", "/api/weather/preview.png", query="scale=3&look=glass&frame=%d" % (n + 2))[1]
+    assert again == big                                  # a frame past the loop wraps, as classic does
+    st, gif = asgi(app, "GET", "/api/weather/preview.gif", query="scale=1&look=glass")
+    assert st == 200 and Image.open(io.BytesIO(gif)).n_frames == LOOKS.LOOKS["glass"].frames
+    for q in ("look=nope", "condition=hail"):
+        assert asgi(app, "GET", "/api/weather/preview.png", query=q)[0] == 422
+        assert asgi(app, "GET", "/api/weather/preview.gif", query=q)[0] == 422
+
+
+def test_hours_already_past_are_skipped_so_the_next_four_follow_the_reading():
+    """The 22:00 and 23:00 rows are not "next" once the reading is 23:30."""
+    f = copy.deepcopy(FORECAST)
+    f["properties"]["currentConditions"]["timestamp"]["en"] = "2026-12-20T23:30:00Z"
+    assert W.parse(f)["hourly"] == [{"temp_c": 4, "condition": "cloudy"}, {"temp_c": 3, "condition": "snow"},
+                                    {"temp_c": 3, "condition": "snow"}, {"temp_c": 2, "condition": "snow"}]

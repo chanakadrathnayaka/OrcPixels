@@ -244,3 +244,47 @@ def test_thumbnail_previews_are_64x64_and_differ_per_style(app):
     backgrounds = {thumb(f"background={b}") for b in ("black", "night", "gradient", "grid", "rain", "dusk")}
     shapes = {thumb(f"kind=analog&shape={s}") for s in ("plain", "square", "rounded", "circle")}
     assert (len(layouts), len(backgrounds), len(shapes)) == (4, 6, 4)
+
+
+# ---- looks (ORCP-61): a chosen look replaces the classic face at 64x64 only
+
+def test_a_look_draws_its_own_face_and_keeps_24_hour_date_and_weather():
+    base = CF.FaceConfig(look="cat", format_24=False)
+    classic = CF.render(CF.FaceConfig(), NOW)
+    img = CF.render(base, NOW)
+    assert img.size == (64, 64) and img.tobytes() != classic.tobytes()
+    # 24-hour, Date and Weather still apply
+    assert CF.render(CF.FaceConfig(look="cat", format_24=True), NOW).tobytes() != img.tobytes()
+    assert CF.render(CF.FaceConfig(look="cat", format_24=False, show_date=False), NOW).tobytes() != img.tobytes()
+    tinted = CF.render(CF.FaceConfig(look="cat", format_24=False, weather=True), NOW, {"temp_f": 40, "desc": "Rain", "night": False})
+    assert tinted.tobytes() != img.tobytes()
+    # a look ignores the classic layout, colours and shape
+    assert CF.render(CF.FaceConfig(look="cat", color="#ff0000", shape="square", background="dusk"), NOW).tobytes() \
+        == CF.render(CF.FaceConfig(look="cat", color="#00ff00", shape="rounded", layout="stacked"), NOW).tobytes()
+    assert CF.render(base, NOW).tobytes() == CF.render(base, NOW).tobytes()      # a still: same minute, same picture
+
+
+def test_a_look_changes_with_the_minute_and_the_other_sizes_ignore_it():
+    assert CF.render(CF.FaceConfig(look="cat"), NOW).tobytes() \
+        != CF.render(CF.FaceConfig(look="cat"), NOW.replace(minute=43)).tobytes()
+    for size in ("small", "wide", "tall"):
+        assert CF.render(CF.FaceConfig(look="cat"), NOW, size=size).tobytes() \
+            == CF.render(CF.FaceConfig(), NOW, size=size).tobytes()
+
+
+def test_settings_saved_before_looks_load_as_classic_and_an_unknown_look_is_refused(settings_file):
+    settings_file.write_text(json.dumps({"clockface": {"kind": "digital", "color": "#112233"}}))
+    assert CF.load_config().look == "classic"
+    settings_file.write_text(json.dumps({"clockface": {"kind": "digital", "look": "glass"}}))
+    assert CF.load_config().look == "classic"        # a weather look is not a clock look; defaults load
+    for bad in ("glass", "nope", ""):
+        with pytest.raises(ValueError):
+            CF.FaceConfig(look=bad)
+
+
+def test_preview_route_takes_a_look(app):
+    st, png = asgi(app, "GET", "/api/clockface/preview.png", query="look=cat&scale=2")
+    assert st == 200 and png[:8] == b"\x89PNG\r\n\x1a\n"
+    assert asgi(app, "GET", "/api/clockface/preview.png", query="look=glass")[0] == 422
+    st, body = asgi(app, "GET", "/api/clockface")
+    assert st == 200 and body["config"]["look"] == "classic"
