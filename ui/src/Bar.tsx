@@ -2,7 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { api, Dash, Status, useAction } from "./api";
 import { Icon } from "./icons";
 
-/** The dock: power, brightness and connection, visible on every screen. */
+/** The bottom bar: power, brightness and connection, visible on every screen. */
 export function Bar({ dash, offline }: { dash: Dash | null; offline: string | null }) {
   const [st, setSt] = useState<Status | null>(null);
   const [level, setLevel] = useState(60);

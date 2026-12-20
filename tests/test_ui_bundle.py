@@ -86,3 +86,23 @@ def test_installer_ships_the_static_folder_with_the_bundle():
     spec = (ROOT / "packaging" / "orcpixels.spec").read_text(encoding="utf-8")
     assert '("orcpixels/static", "orcpixels/static")' in spec
     assert (STATIC / "assets").is_dir() and list((STATIC / "assets").glob("*.js"))
+
+
+def _decls(css, selector):
+    out = {}
+    for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        if sel.strip() == selector:
+            out.update({k.strip(): v.strip() for k, v in (d.split(":", 1) for d in body.split(";") if ":" in d)})
+    return out
+
+
+def test_controls_are_a_full_width_bottom_bar_not_a_floating_pill(multi):
+    """Captain: the controls must be a bar across the bottom, not a floating dock."""
+    _, html, _ = call(multi, "/")
+    css_url = next(f for f in bundle_files(html) if f.endswith(".css"))
+    css = call(multi, css_url)[1]
+    dock = _decls(css[:css.index("@media (max-width: 760px)")], ".dock")
+    assert dock["position"] == "fixed" and dock["left"] == "0" and dock["right"] == "0" and dock["bottom"] == "0"
+    row = _decls(css, ".dockrow")
+    assert "border-radius" not in row and "box-shadow" not in row
+    assert _decls(css[css.index("@media (max-width: 760px)"):], ".dock")["bottom"] == "70px"
