@@ -15,6 +15,7 @@
 - **Gone from the page:** presets, playlists, the converter and the image creator. Their API routes stay.
 - **Brightness schedule.** Settings sets a day and a night brightness with a start time each, at local time, with an "Also on weekends" toggle. The level is sent when day or night starts while OrcPixels runs; a manual change holds until the next start.
 - **Clock faces.** On the Clock screen, draw a digital or analog face, pick its colours, frame shape (plain, square, rounded, circle) and marks, and optionally add the date and a weather line (from your home location). The face is redrawn once a minute until something else takes the display. The display's own clock stays below it.
+- **To-do list.** Add, tick and delete tasks on the To-do tile in the Menu. They are saved on the PC and drawn on the sign: a small clock on top and the first five open tasks below, redrawn on every change and each minute.
 
 ## 0.2.7 (2026-11-10)
 
