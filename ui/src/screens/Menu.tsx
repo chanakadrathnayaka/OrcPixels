@@ -11,7 +11,7 @@ export const MENU_PAGES = [
   { id: "clock", title: "Clock", icon: "clock", blurb: "The device clock" },
   { id: "todo", title: "To-do", icon: "list", blurb: "Tasks on the sign" },
   { id: "weather", title: "Weather", icon: "cloud", blurb: "Environment Canada" },
-  { id: "calendar", title: "Calendar", icon: "calendar", blurb: "Month and next events" },
+  { id: "calendar", title: "Calendar", icon: "calendar", blurb: "This month, today boxed" },
 ] as const;
 export type MenuPage = (typeof MENU_PAGES)[number]["id"];
 

@@ -302,7 +302,7 @@ def create_app(address: str | None = None, display: dict | None = None,
     _install_clockface(app, sign, auto, lambda: list(_engines))
     from .weather import install as _install_weather      # Environment Canada weather screen
     _install_weather(app, sign, auto, lambda: list(_engines))
-    from .calendar_screen import install as _install_calendar  # ICS calendar screen
+    from .calendar_screen import install as _install_calendar  # calendar of days screen
     _install_calendar(app, sign, auto, lambda: list(_engines))
     from .ai_status import install as _install_ai     # AI status + buddy (the Auto status provider)
     _install_ai(app, sign, auto)

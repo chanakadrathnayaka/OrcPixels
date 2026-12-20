@@ -61,11 +61,8 @@ def weather_readings():
 
 
 def calendar_inputs():
-    from orcpixels import calendar_screen as C
-    ev = lambda n: C.build_reading((FIX / "calendar" / n).read_text(encoding="utf-8"), CAL_NOW)["events"]
     six_row = dt.datetime(2026, 8, 20, 20, 0, tzinfo=dt.timezone.utc).timestamp()   # Aug 2026 spans six rows
-    return {"private": (ev("google_private.ics"), CAL_NOW), "holidays": (ev("google_holidays_canada.ics"), CAL_NOW),
-            "empty": ([], CAL_NOW), "empty-six-rows": ([], six_row)}
+    return {"december": CAL_NOW, "six-rows": six_row}
 
 
 def renders(size_name: str | None) -> dict:
@@ -80,8 +77,8 @@ def renders(size_name: str | None) -> dict:
     for n, r in weather_readings().items():
         for f in ((0, 5, 11) if size_name in (None, "full") else (0,)):
             out[f"weather/{n}/{f}"] = W.render(r, f, **kw)
-    for n, (evs, now) in calendar_inputs().items():
-        out[f"calendar/{n}"] = C.render(evs, now, **kw)
+    for n, now in calendar_inputs().items():
+        out[f"calendar/{n}"] = C.render(now, **kw)
     return out
 
 
