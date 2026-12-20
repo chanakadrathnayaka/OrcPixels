@@ -22,7 +22,8 @@ from .live64 import U
 from .livedata_screens import big_w
 from .render import encode_gif
 from .sources import livefeeds as LF
-from .tinyfont import draw_text, text_width
+from .tinyfont import draw_text, draw_text_scaled, fit_text, text_width
+from .widget_sizes import FULL, normalise
 
 log = logging.getLogger("orcpixels.weather")
 
@@ -261,8 +262,64 @@ def _deg(n: int) -> str:
     return f"{n}\u00b0"
 
 
-def render(reading: dict, frame: int = 0) -> Image.Image:
-    """One 64x64 frame: place name, the animated scene, temperature, feels like."""
+# Smaller widgets show one still picture: this frame of each condition's loop (a thunderstorm's
+# bolt is only lit on frames 3 and 4 of every 8).
+STILL_FRAME = {"thunderstorm": 4}
+SMALL_SLICE_TOP = {"thunderstorm": 19}      # the 32x32 widget's 20 px slice; the bolt hangs below the sun's band
+
+
+def _scene_canvas(condition: str) -> Image.Image:
+    """The full-size scene (sky and weather, no text) from the still frame, for cropping."""
+    f = STILL_FRAME.get(condition, 0)
+    img = Image.new("RGB", SIZE, (0, 0, 0))
+    d = ImageDraw.Draw(img)
+    d.rectangle((0, 9, 63, 41), fill=_sky(condition, f))
+    SCENES[condition](d, f)
+    d.rectangle((0, 0, 63, 8), fill=(0, 0, 0))
+    d.rectangle((0, 42, 63, 63), fill=(0, 0, 0))
+    return img
+
+
+def _centered(img: Image.Image, x: int, y: int, w: int, text: str, col, scale: int = 1) -> None:
+    text = fit_text(text, w, scale)
+    draw_text_scaled(img, x + (w - text_width(text) * scale) // 2, y, text, col, scale)
+
+
+def _temp_text(reading: dict) -> str:
+    return _deg(reading["temp_c"]) + "C"
+
+
+def _render_sized(reading: dict, w: int, h: int) -> Image.Image:
+    """32x32, 64x32 or 32x64: a still crop of the scene with the temperature in the 3x5 font,
+    doubled where it fits."""
+    img = Image.new("RGB", (w, h), (0, 0, 0))
+    canvas = _scene_canvas(reading["condition"])
+    t, feels = _temp_text(reading), f"FEELS {_deg(reading['feels_c'])}"
+    name = (reading.get("name") or "WEATHER")
+    if (w, h) == (32, 32):                            # temperature over a 20 px slice of the scene
+        sc = 2 if text_width(t) * 2 <= 30 else 1
+        _centered(img, 1, 1, 30, t, TEMP, sc)
+        top = SMALL_SLICE_TOP.get(reading["condition"], 13)
+        img.paste(canvas.crop((16, top, 48, top + 20)), (0, 12))
+    elif (w, h) == (64, 32):                          # scene left, readout right
+        img.paste(canvas.crop((16, 9, 48, 41)), (0, 0))
+        _centered(img, 33, 2, 30, name, LABEL)
+        _centered(img, 33, 11, 30, t, TEMP, 2 if text_width(t) * 2 <= 30 else 1)
+        _centered(img, 33, 25, 30, feels, FEELS)
+    else:                                             # 32x64: name, scene, readout
+        _centered(img, 1, 2, 30, name, LABEL)
+        img.paste(canvas.crop((16, 9, 48, 41)), (0, 9))
+        _centered(img, 1, 44, 30, t, TEMP, 2 if text_width(t) * 2 <= 30 else 1)
+        _centered(img, 1, 57, 30, feels, FEELS)
+    return img
+
+
+def render(reading: dict, frame: int = 0, size=FULL) -> Image.Image:
+    """One frame, 64x64 unless `size` names another widget size (those are still pictures, so
+    `frame` only moves the full-size one)."""
+    w, h = normalise(size)
+    if (w, h) != FULL:
+        return _render_sized(reading, w, h)
     img = Image.new("RGB", SIZE, (0, 0, 0))
     d = ImageDraw.Draw(img)
     f = frame % FRAMES

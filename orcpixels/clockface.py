@@ -23,7 +23,8 @@ from . import settings as S
 from .live64 import U, U2, u2w
 from .livedata_screens import big_w, dimc
 from .sources import livefeeds as LF
-from .tinyfont import draw_text, text_width
+from .tinyfont import GLYPH_H, draw_text, draw_text_scaled, fit_text, text_width
+from .widget_sizes import FULL, normalise
 
 log = logging.getLogger("orcpixels.clockface")
 
@@ -76,15 +77,13 @@ def rgb(h: str) -> tuple[int, int, int]:
     return int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16)
 
 
-def weather_text(v: Optional[dict]) -> Optional[str]:
-    """'52° CLOUDY' from a Weather now reading; None when there is no temperature."""
+def weather_text(v: Optional[dict], width: int = 60) -> Optional[str]:
+    """'52° CLOUDY' from a Weather now reading, cut to `width` px; None when there is no temperature."""
     if not v or v.get("temp_f") is None:
         return None
     cond = SC.SHORT[SC.cond_of(v.get("desc", ""), v.get("night"))]
     s = f"{v['temp_f']}\u00b0 {cond}"
-    while text_width(s) > 60:
-        s = s[:-1]
-    return s.rstrip()
+    return fit_text(s, width)
 
 
 def _frame(d: ImageDraw.ImageDraw, shape: str, col) -> None:
@@ -134,6 +133,10 @@ def _analog(img, cfg, now, wx, col, accent, extras, small=False):
     cx, cy = 31.5, (avail - 1) / 2
     if small:                                       # dial on top, the date takes the rest
         r, cy = 14, 16
+    _dial(img, d, cfg, now, cx, cy, r, col, accent)
+
+
+def _dial(img, d, cfg, now, cx, cy, r, col, accent):
     box = (cx - r, cy - r, cx + r, cy + r)
     if cfg.shape == "circle":
         d.ellipse(box, outline=accent)
@@ -264,8 +267,105 @@ def _numerals(img, d, cx, cy, r, col):
         draw_text(img, int(round(x - text_width(t) / 2)), int(round(y - 2)), t, col)
 
 
-def render(cfg: FaceConfig, now, weather: Optional[dict] = None) -> Image.Image:
-    """One 64x64 frame. `now` is a datetime in the display's zone."""
+def _frame_sized(d: ImageDraw.ImageDraw, shape: str, w: int, h: int, col) -> None:
+    if shape == "square":
+        d.rectangle((0, 0, w - 1, h - 1), outline=col)
+    elif shape == "rounded":
+        d.rounded_rectangle((0, 0, w - 1, h - 1), radius=8 if min(w, h) == 64 else 5, outline=col)
+
+
+def _render_sized(cfg: FaceConfig, now, weather, w: int, h: int) -> Image.Image:
+    """The face at 32x32, 64x32 or 32x64. The 3x5 font carries every size, so the layout choice
+    (classic, stacked, ...) is a full-size idea and is ignored here; frame, colours and
+    background still apply."""
+    img = Image.new("RGB", (w, h))
+    col, accent = rgb(cfg.color), rgb(cfg.accent)
+    inner = w - 2
+    wx = weather_text(weather, inner) if cfg.weather else None
+    canvas = Image.new("RGB", SIZE)
+    draw_background(canvas, cfg.background, accent)
+    img.paste(canvas.crop((0, 0, w, h)))
+    d = ImageDraw.Draw(img)
+    _frame_sized(d, cfg.shape, w, h, accent)
+    date = now.strftime("%b %d").upper() if w == 32 else now.strftime("%a %b %d").upper()
+    ampm = "" if cfg.format_24 else ("PM" if now.hour >= 12 else "AM")
+    if cfg.kind == "analog":
+        cx, cy = 15.5, (17.5 if h == 64 else 15.5)
+        _dial(img, d, cfg, now, cx, cy, 15, col, accent)
+        if (w, h) == (32, 32):
+            return img
+        lines = []
+        if cfg.show_date:
+            lines += [now.strftime("%a").upper(), now.strftime("%b %d").upper()]
+        if ampm:
+            lines.append(ampm)
+        if wx:
+            lines.append(wx)
+        # wide: a column right of the dial; tall: lines under it
+        x0, tw, y = (34, 29, (h - 7 * len(lines)) // 2) if w == 64 else (1, inner, 38)
+        for t in lines:
+            t = fit_text(t, tw)
+            draw_text(img, x0 + (tw - text_width(t)) // 2, y, t, accent)
+            y += 7
+        return img
+    hh = now.hour if cfg.format_24 else (now.hour % 12 or 12)
+    hs = f"{hh:02d}" if cfg.format_24 else str(hh)
+    ms = f"{now.minute:02d}"
+    if h == 64:                                     # hours over minutes, 3x scale
+        extras = []
+        if cfg.show_date:
+            extras += [now.strftime("%a").upper(), now.strftime("%b %d").upper()]
+        if wx:
+            extras.append(wx)
+        total = 15 + 3 + 15 + (4 + 7 * len(extras) - 2 if extras else 0)
+        top = max(1, (h - total) // 2)
+        draw_text_scaled(img, (w - text_width(hs) * 3) // 2 - (4 if ampm else 0), top, hs, col, 3)
+        if ampm:
+            draw_text(img, w - 1 - text_width(ampm) - 2, top, ampm, accent)
+        draw_text_scaled(img, (w - text_width(ms) * 3) // 2, top + 18, ms, col, 3)
+        y = top + 33 + 4
+        for t in extras:
+            t = fit_text(t, inner)
+            draw_text(img, (w - text_width(t)) // 2, y, t, accent)
+            y += 7
+        return img
+    extras = []
+    if cfg.show_date:
+        extras.append(date)
+    if ampm:
+        both = f"{ampm} {extras[0]}" if extras else ampm
+        if extras and text_width(both) <= inner:
+            extras = [both]
+        else:
+            extras.insert(0, ampm)
+    if wx:
+        extras.append(wx)
+    glyph_rows = 22 if w == 32 else 15
+    extras = extras[:max(0, (h - 2 - glyph_rows - 3 + 2) // 7)]     # weather goes first when short of room
+    if w == 32:                                      # hours over minutes at 2x; no room for a colon
+        total = 22 + (3 + 7 * len(extras) - 2 if extras else 0)
+        top = max(1, (h - total) // 2)
+        for i, t in enumerate((hs, ms)):
+            draw_text_scaled(img, (w - text_width(t) * 2) // 2, top + i * 12, t, col, 2)
+    else:                                            # 64x32: 3x time
+        t = f"{hs}:{ms}"
+        total = 15 + (3 + 7 * len(extras) - 2 if extras else 0)
+        top = max(1, (h - total) // 2)
+        draw_text_scaled(img, (w - text_width(t) * 3) // 2, top, t, col, 3)
+    y = top + glyph_rows + 3
+    for t in extras:
+        t = fit_text(t, inner)
+        draw_text(img, (w - text_width(t)) // 2, y, t, accent)
+        y += 7
+    return img
+
+
+def render(cfg: FaceConfig, now, weather: Optional[dict] = None, size=FULL) -> Image.Image:
+    """One frame, 64x64 unless `size` names another widget size. `now` is a datetime in the
+    display's zone."""
+    w, h = normalise(size)
+    if (w, h) != FULL:
+        return _render_sized(cfg, now, weather, w, h)
     img = Image.new("RGB", SIZE)
     col, accent = rgb(cfg.color), rgb(cfg.accent)
     wx = weather_text(weather) if cfg.weather else None
