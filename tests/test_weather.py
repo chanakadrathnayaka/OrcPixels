@@ -1,5 +1,6 @@
 """Weather screen. Intent (captain): a Weather screen fed by Environment Canada
-(api.weather.gc.ca) with four animated conditions (sunny, cloudy, rain, snow) and the
+(api.weather.gc.ca) with animated conditions (sunny, cloudy, rain, snow, then clear night, partly cloudy,
+thunderstorm and fog) and the
 temperature, feels like and location shown on the sign. The fixture is a real
 citypageweather-realtime answer for West Vancouver at an hour when it had no condition text
 and no wind chill."""
@@ -46,13 +47,19 @@ def test_own_condition_text_beats_the_forecast():
 
 
 @pytest.mark.parametrize("text,icon,want", [
-    ("Sunny", None, "sunny"), ("Mainly sunny", None, "sunny"), ("Clear", None, "sunny"),
-    ("Partly cloudy", None, "cloudy"), ("A mix of sun and cloud", None, "cloudy"), ("Fog", None, "cloudy"),
-    ("Light rain", None, "rain"), ("Showers", None, "rain"), ("Thunderstorm", None, "rain"),
+    ("Sunny", None, "sunny"), ("Mainly sunny", None, "sunny"),
+    ("Clear", None, "clear night"), ("Mainly clear", None, "clear night"),
+    ("Partly cloudy", None, "partly cloudy"), ("A mix of sun and cloud", None, "partly cloudy"),
+    ("Cloudy periods", None, "partly cloudy"), ("Mostly cloudy", None, "cloudy"), ("Cloudy", None, "cloudy"),
+    ("Fog", None, "fog"), ("Mist", None, "fog"), ("Haze", None, "fog"),
+    ("Light rain", None, "rain"), ("Showers", None, "rain"),
+    ("Thunderstorm", None, "thunderstorm"), ("Thunderstorm with light rain showers", None, "thunderstorm"),
     ("Periods of snow", None, "snow"), ("Flurries", None, "snow"), ("Rain or snow", None, "snow"),
-    ("", 1, "sunny"), ("", 10, "cloudy"), ("", 12, "rain"), ("", 17, "snow"), ("", None, "cloudy"),
+    ("", 1, "sunny"), ("", 30, "clear night"), ("", 33, "partly cloudy"), ("", 10, "cloudy"),
+    ("", 24, "fog"), ("", 12, "rain"), ("", 19, "thunderstorm"), ("", 39, "thunderstorm"),
+    ("", 17, "snow"), ("", None, "cloudy"),
 ])
-def test_every_report_lands_on_one_of_the_four_looks(text, icon, want):
+def test_every_report_lands_on_one_of_the_eight_looks(text, icon, want):
     assert W.classify(text, icon) == want
 
 
@@ -110,13 +117,24 @@ def test_each_condition_animates_and_loops_cleanly(cond):
     assert W.render(r, W.FRAMES).tobytes() == frames[0].tobytes()      # and the loop closes
 
 
-def test_the_four_conditions_look_different_and_use_their_own_colours():
+def test_the_eight_conditions_look_different_and_use_their_own_colours():
     scenes = {c: W.render({**READING, "condition": c}, 3) for c in W.CONDITIONS}
-    assert len({i.tobytes() for i in scenes.values()}) == 4
+    assert len(W.CONDITIONS) == 8 and len({i.tobytes() for i in scenes.values()}) == 8
     assert lit(scenes["sunny"], W.SUN) and not lit(scenes["rain"], W.SUN)
     assert lit(scenes["rain"], W.RAIN) and not lit(scenes["snow"], W.RAIN)
     assert lit(scenes["snow"], W.SNOW) and not lit(scenes["cloudy"], W.SNOW)
     assert lit(scenes["cloudy"], W.GREY_DK) and not lit(scenes["sunny"], W.GREY_DK)
+    assert lit(scenes["clear night"], W.MOON) and lit(scenes["clear night"], W.STAR) and not lit(scenes["clear night"], W.SUN)
+    assert lit(scenes["partly cloudy"], W.SUN) and lit(scenes["partly cloudy"], W.GREY)
+    assert lit(scenes["thunderstorm"], W.STORM_CLOUD) and lit(scenes["thunderstorm"], W.RAIN)
+    assert lit(scenes["fog"], W.FOG) and lit(scenes["fog"], W.FOG_DK) and not lit(scenes["fog"], W.SUN)
+
+
+def test_lightning_flashes_twice_per_loop_and_only_in_a_thunderstorm():
+    r = {**READING, "condition": "thunderstorm"}
+    flashes = [i for i in range(W.FRAMES) if lit(W.render(r, i), W.BOLT)]
+    assert flashes == [3, 4, 11, 12]
+    assert not any(lit(W.render({**READING, "condition": "rain"}, i), W.BOLT) for i in range(W.FRAMES))
 
 
 def test_gif_has_every_frame():
@@ -175,11 +193,14 @@ def test_routes_report_the_reading_and_preview_each_look(monkeypatch):
     feed.value, feed.ok_at, feed.attempt_at = W.parse(FEATURE), time.time(), time.time()   # not due: no network
     st, r = asgi(app, "GET", "/api/weather")
     assert st == 200 and r["reading"]["temp_c"] == 4 and r["reading"]["feels_c"] == 4
-    assert r["conditions"] == ["sunny", "cloudy", "rain", "snow"]
+    assert r["conditions"] == list(W.CONDITIONS)
+    assert W.CONDITIONS[:4] == ("sunny", "cloudy", "rain", "snow")
     st, gif = asgi(app, "GET", "/api/weather/preview.gif", query="condition=snow&scale=2")
     assert st == 200 and Image.open(io.BytesIO(gif)).size == (128, 128)
     st, _ = asgi(app, "GET", "/api/weather/preview.gif", query="condition=hail")
     assert st == 422
+    st, gif = asgi(app, "GET", "/api/weather/preview.gif", query="condition=partly%20cloudy&scale=1")
+    assert st == 200 and Image.open(io.BytesIO(gif)).size == (64, 64)
 
 
 # ---- Live Weather now / Forecast / Alerts for Canadian homes (ORCP-28: NWS 404s outside the US)
