@@ -204,6 +204,8 @@ def create_app(address: str | None = None, display: dict | None = None,
             app.state.clockface.resend = True      # its loop redraws within a second
         elif hint.get("kind") == "weather":
             app.state.weather.resend = True        # its loop redraws within a second
+        elif hint.get("kind") == "todo":
+            await app.state.todo_redraw()
         log.info("resumed %s %s after reconnect", hint.get("kind"), hint.get("name"))
 
     async def resume_when_idle() -> str:
@@ -306,6 +308,8 @@ def create_app(address: str | None = None, display: dict | None = None,
     _install_studio(app, sign, auto)
     from .schedule import install as _install_schedule   # day/night brightness schedule
     _install_schedule(app, sign)
+    from .todo import install as _install_todo           # PC-saved to-do list drawn on the sign
+    _install_todo(app, sign, auto)
     from .activity import labelled
 
     from .ble_sign import Superseded
