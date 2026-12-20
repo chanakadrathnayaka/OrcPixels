@@ -109,3 +109,7 @@ input[type="search"] { font: inherit; padding: 6px 9px; border-radius: 8px; bord
 }
 .readout { margin: 0; line-height: 1.5; }
 .readout .big { font-size: 30px; font-weight: 600; }
+
+button.thumb { display: grid; justify-items: center; gap: 4px; padding: 4px; border-radius: 8px; background: var(--bg, transparent); }
+button.thumb img { width: 64px; height: 64px; image-rendering: pixelated; background: #000; border-radius: 4px; }
+button.thumb.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
