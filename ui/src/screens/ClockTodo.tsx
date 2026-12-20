@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { api, useAction } from "../api";
+import { ClockFace } from "./ClockFace";
 
 const STYLES = ["Style 0", "Style 1", "Style 2", "Style 3", "Style 4", "Style 5", "Style 6", "Style 7", "Style 8"];
 
@@ -12,6 +13,7 @@ export function ClockTodo({ supported }: { supported: boolean }) {
   const act = useAction();
   return (
     <section class="grid">
+      <ClockFace supported={supported} />
       <div class="card">
         <h2>Device clock</h2>
         <p class="muted">The display draws its own clock, so nothing is sent while it runs.</p>

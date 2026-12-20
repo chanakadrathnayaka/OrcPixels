@@ -1,0 +1,70 @@
+import { useEffect, useState } from "preact/hooks";
+import { api, useAction } from "../api";
+
+type Face = {
+  kind: "digital" | "analog"; color: string; accent: string;
+  shape: "plain" | "square" | "rounded" | "circle"; marks: "none" | "quarters" | "hours";
+  format_24: boolean; show_date: boolean; weather: boolean;
+};
+type FaceState = { config: Face; running: boolean; error: string | null; weather_available: boolean };
+
+const SHAPES = ["plain", "square", "rounded", "circle"] as const;
+const MARKS = ["none", "quarters", "hours"] as const;
+
+function Chips<T extends string>({ label, value, options, onPick, skip }:
+  { label: string; value: T; options: readonly T[]; onPick: (v: T) => void; skip?: T }) {
+  return (
+    <fieldset>
+      <legend class="small muted">{label}</legend>
+      {options.filter((o) => o !== skip).map((o) => (
+        <button key={o} class={value === o ? "chip on" : "chip"} aria-pressed={value === o} onClick={() => onPick(o)}>{o}</button>
+      ))}
+    </fieldset>
+  );
+}
+
+/** Drawn digital and analog faces: the server draws them and re-sends once a minute. */
+export function ClockFace({ supported }: { supported: boolean }) {
+  const [face, setFace] = useState<Face | null>(null);
+  const [st, setSt] = useState<FaceState | null>(null);
+  const act = useAction();
+  useEffect(() => { api<FaceState>("/api/clockface").then((s) => { setSt(s); setFace(s.config); }).catch(() => {}); }, []);
+  if (!face) return null;
+  const set = (p: Partial<Face>) => setFace({ ...face, ...p, ...(p.kind === "digital" && face.shape === "circle" ? { shape: "plain" } : {}) });
+  const q = new URLSearchParams({
+    kind: face.kind, color: face.color, accent: face.accent, shape: face.shape, marks: face.marks,
+    format_24: String(face.format_24), show_date: String(face.show_date), weather: String(face.weather && !!st?.weather_available),
+  }).toString();
+  const show = () => act.run(async () => setSt(await api<FaceState>("/api/clockface", face)));
+  const stop = () => act.run(async () => setSt(await api<FaceState>("/api/clockface/stop", {})));
+  return (
+    <div class="card">
+      <h2>Clock face</h2>
+      <p class="muted">Drawn by this app and refreshed every minute. The display's own clock is below.</p>
+      <div class="split">
+        <img class="preview" width="256" height="256" alt="Preview of the clock face" src={`/api/clockface/preview.png?${q}`} />
+        <div>
+          <Chips label="Face" value={face.kind} options={["digital", "analog"] as const} onPick={(kind) => set({ kind })} />
+          <Chips label="Shape" value={face.shape} options={SHAPES} skip={face.kind === "digital" ? "circle" : undefined} onPick={(shape) => set({ shape })} />
+          {face.kind === "analog" && <Chips label="Marks" value={face.marks} options={MARKS} onPick={(marks) => set({ marks })} />}
+          <div class="row">
+            <label class="chk"><input type="color" value={face.color} onInput={(e) => set({ color: (e.target as HTMLInputElement).value.toUpperCase() })} /> {face.kind === "digital" ? "Digits" : "Hands"}</label>
+            <label class="chk"><input type="color" value={face.accent} onInput={(e) => set({ accent: (e.target as HTMLInputElement).value.toUpperCase() })} /> Accent</label>
+          </div>
+          <div class="row wrap">
+            {face.kind === "digital" && <label class="chk"><input type="checkbox" checked={face.format_24} onChange={(e) => set({ format_24: (e.target as HTMLInputElement).checked })} /> 24-hour</label>}
+            <label class="chk"><input type="checkbox" checked={face.show_date} onChange={(e) => set({ show_date: (e.target as HTMLInputElement).checked })} /> Date</label>
+            <label class="chk"><input type="checkbox" disabled={!st?.weather_available} checked={face.weather && !!st?.weather_available} onChange={(e) => set({ weather: (e.target as HTMLInputElement).checked })} /> Weather</label>
+          </div>
+          {!st?.weather_available && <p class="muted small">Set your home location in <a href="#settings">Settings</a> to add weather.</p>}
+        </div>
+      </div>
+      <div class="row">
+        <button class="primary" disabled={!supported || act.busy} onClick={show}>Show on display</button>
+        {st?.running && <button class="ghost" disabled={act.busy} onClick={stop}>Stop</button>}
+        {st?.running && <span class="muted small">Showing now</span>}
+        {(act.err || st?.error) && <span class="err" role="alert">{act.err || st?.error}</span>}
+      </div>
+    </div>
+  );
+}
