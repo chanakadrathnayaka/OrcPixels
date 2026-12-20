@@ -91,6 +91,8 @@ class TextReq(BaseModel):
     speed: int = Field(80, ge=0, le=100)
     mode: str = "native"          # native | image
     subtitle: str = ""
+    font: Optional[str] = None    # classic | tiny: drawn here and sent as an image (64x64 panels)
+    size: int = Field(1, ge=1, le=3)
 
 
 class ClockReq(BaseModel):
@@ -491,6 +493,14 @@ def create_app(address: str | None = None, display: dict | None = None,
         return int(sign.state.width), int(sign.state.height)
 
     def _text_frame(r: TextReq) -> Image.Image:
+        if r.font:
+            from . import styled_text as ST
+            try:
+                ST.validate(r.font, r.size)
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+            bg = tuple(bytes.fromhex(_hex(r.bg_color))) if r.bg_color else (0, 0, 0)
+            return ST.render(r.text, tuple(bytes.fromhex(_hex(r.color))), bg, r.font, r.size)
         if r.mode == "image":
             fg = tuple(bytes.fromhex(_hex(r.color)))
             if _size() == (64, 64):
@@ -499,15 +509,22 @@ def create_app(address: str | None = None, display: dict | None = None,
             return compose_status(r.text, r.subtitle, color=fg)
         return preview_native_text(r.text, _hex(r.color), _hex(r.bg_color), *_size())
 
+    @app.get("/api/text/fonts")
+    async def text_fonts():
+        from . import styled_text as ST
+        return [{"id": k, "label": v["label"], "sizes": list(v["sizes"])} for k, v in ST.FONTS.items()]
+
     @app.post("/api/preview/text")
     async def preview_text(r: TextReq, scale: int = 8):
         return _png(_text_frame(r), scale)
 
     @app.post("/api/text")
     async def text(r: TextReq):
-        with labelled(f"text '{r.text[:24]}'" + (" (image)" if r.mode == "image" else "")):
-            if r.mode == "image":
-                await guard(sign.send_image(_text_frame(r)))
+        as_image = r.mode == "image" or bool(r.font)
+        frame = _text_frame(r) if as_image else None
+        with labelled(f"text '{r.text[:24]}'" + (" (image)" if as_image else "")):
+            if as_image:
+                await guard(sign.send_image(frame))
                 sign.set_showing("text", r.text[:40], detail="image mode")
             else:
                 await guard(sign.send_text(r.text, color=_hex(r.color), bg_color=_hex(r.bg_color),

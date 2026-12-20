@@ -1,7 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, Dash, Status, useAction } from "./api";
+import { Icon } from "./icons";
 
-/** Always-visible controls: power, brightness, connection. */
+/** The dock: power, brightness and connection, visible on every screen. */
 export function Bar({ dash, offline }: { dash: Dash | null; offline: string | null }) {
   const [st, setSt] = useState<Status | null>(null);
   const [level, setLevel] = useState(60);
@@ -19,33 +20,31 @@ export function Bar({ dash, offline }: { dash: Dash | null; offline: string | nu
   const power = st?.power;
 
   return (
-    <header class="bar">
-      <div class="brand"><img src="/logo.png" alt="" width="24" height="24" /><b>OrcPixels</b></div>
-      <div class="conn" role="status">
-        <span class={"dot " + (connected ? "ok" : offline ? "bad" : "idle")} aria-hidden="true" />
-        <span>{state}{dash?.name ? ` · ${dash.name}` : ""}</span>
-        <button class="ghost" disabled={act.busy || !!offline}
-          onClick={() => act.run(async () => { await api(connected ? "/api/disconnect" : "/api/connect", {}); refresh(); })}>
-          {connected ? "Disconnect" : "Connect"}
-        </button>
-      </div>
-      <div class="power">
-        <button class={power ? "toggle on" : "toggle"} aria-pressed={!!power} disabled={act.busy || !connected}
-          onClick={() => act.run(async () => { await api("/api/power", { on: !power }); await refresh(); })}>
-          {power === false ? "Power: off" : power ? "Power: on" : "Power"}
-        </button>
-      </div>
-      <label class="bright">
-        <span>Brightness</span>
-        <input type="range" min="0" max="100" value={level} disabled={!connected} aria-label="Brightness"
-          onInput={(e) => { setDragging(true); setLevel(+(e.target as HTMLInputElement).value); }}
-          onChange={(e) => act.run(async () => {
-            await api("/api/brightness", { level: +(e.target as HTMLInputElement).value });
-            setDragging(false); refresh();
-          }).finally(() => setDragging(false))} />
-        <output>{level}</output>
-      </label>
+    <footer class="dock" aria-label="Display controls">
       {(act.err || dash?.last_error) && <div class="barerr" role="alert">{act.err || dash?.last_error}</div>}
-    </header>
+      <div class="dockrow">
+        <button class={power ? "power on" : "power"} aria-pressed={!!power} aria-label={power === false ? "Power: off" : power ? "Power: on" : "Power"}
+          disabled={act.busy || !connected}
+          onClick={() => act.run(async () => { await api("/api/power", { on: !power }); await refresh(); })}>
+          <Icon name="power" />
+        </button>
+        <label class="bright">
+          <Icon name="sun" />
+          <input type="range" min="0" max="100" value={level} disabled={!connected} aria-label="Brightness"
+            onInput={(e) => { setDragging(true); setLevel(+(e.target as HTMLInputElement).value); }}
+            onChange={(e) => act.run(async () => {
+              await api("/api/brightness", { level: +(e.target as HTMLInputElement).value });
+              setDragging(false); refresh();
+            }).finally(() => setDragging(false))} />
+          <output>{level}%</output>
+        </label>
+        <button class="pill" role="status" disabled={act.busy || !!offline}
+          title={connected ? "Disconnect" : "Connect"} aria-label={`${state}${dash?.name ? ` · ${dash.name}` : ""}. ${connected ? "Disconnect" : "Connect"}`}
+          onClick={() => act.run(async () => { await api(connected ? "/api/disconnect" : "/api/connect", {}); refresh(); })}>
+          <span class={"dot " + (connected ? "ok" : offline ? "bad" : "idle")} aria-hidden="true" />
+          <span>{connected ? "Sign" : offline ? "Offline" : "Connect"}</span>
+        </button>
+      </div>
+    </footer>
   );
 }
