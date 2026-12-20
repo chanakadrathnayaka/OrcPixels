@@ -20,7 +20,8 @@ from pydantic import BaseModel, field_validator, model_validator
 
 from . import livedata_screens as SC
 from . import settings as S
-from .live64 import U2
+from .live64 import U, U2, u2w
+from .livedata_screens import big_w, dimc
 from .sources import livefeeds as LF
 from .tinyfont import draw_text, text_width
 
@@ -29,6 +30,13 @@ log = logging.getLogger("orcpixels.clockface")
 SETTING = "clockface"
 SIZE = (64, 64)
 _HEX = re.compile(r"^#?[0-9a-fA-F]{6}$")
+
+
+BACKGROUNDS = ("black", "night", "gradient", "grid", "rain", "dusk")
+# Layouts a face kind can draw; "classic" is the original look and the default for saved settings
+# written before layouts existed.
+LAYOUTS = {"digital": ("classic", "stacked", "bigdate", "split"),
+           "analog": ("classic", "numerals", "bigdate")}
 
 
 class FaceConfig(BaseModel):
@@ -40,6 +48,8 @@ class FaceConfig(BaseModel):
     format_24: bool = True
     show_date: bool = True
     weather: bool = False
+    background: Literal["black", "night", "gradient", "grid", "rain", "dusk"] = "black"
+    layout: Literal["classic", "stacked", "bigdate", "numerals", "split"] = "classic"
 
     @field_validator("color", "accent")
     @classmethod
@@ -52,6 +62,12 @@ class FaceConfig(BaseModel):
     def _circle_is_analog_only(self):
         if self.kind == "digital" and self.shape == "circle":
             raise ValueError("a circle frame is only available for the analog face")
+        return self
+
+    @model_validator(mode="after")
+    def _layout_fits_the_face(self):
+        if self.layout not in LAYOUTS[self.kind]:
+            raise ValueError(f"the {self.layout} layout is not available for the {self.kind} face")
         return self
 
 
@@ -111,11 +127,13 @@ def _hand(d, cx, cy, angle_deg, length, col, width=1):
     d.line((cx, cy, cx + math.cos(a) * length, cy + math.sin(a) * length), fill=col, width=width)
 
 
-def _analog(img, cfg, now, wx, col, accent, extras):
+def _analog(img, cfg, now, wx, col, accent, extras, small=False):
     d = ImageDraw.Draw(img)
     avail = 64 - extras - (2 if extras else 0)      # gap above the text lines
     r = min(30, (avail - 1) // 2)
     cx, cy = 31.5, (avail - 1) / 2
+    if small:                                       # dial on top, the date takes the rest
+        r, cy = 14, 16
     box = (cx - r, cy - r, cx + r, cy + r)
     if cfg.shape == "circle":
         d.ellipse(box, outline=accent)
@@ -126,15 +144,124 @@ def _analog(img, cfg, now, wx, col, accent, extras):
     if cfg.marks != "none":
         step = 3 if cfg.marks == "quarters" else 1
         for i in range(0, 12, step):
+            if cfg.layout == "numerals" and i % 3 == 0:
+                continue                      # the numerals stand in for these marks
             a = math.radians(i * 30 - 90)
             inner = r - (4 if i % 3 == 0 else 2) if cfg.shape != "plain" else r * 0.8
             outer = r - 1 if cfg.shape != "plain" else r
             # square-ish dials: marks follow the same angle, which is close enough at 64 px
             d.line((cx + math.cos(a) * inner, cy + math.sin(a) * inner,
                     cx + math.cos(a) * outer, cy + math.sin(a) * outer), fill=accent)
+    if cfg.layout == "numerals":
+        _numerals(img, d, cx, cy, r, accent)
     _hand(d, cx, cy, (now.hour % 12 + now.minute / 60) * 30, r * 0.5, col, 2)
     _hand(d, cx, cy, now.minute * 6, r * 0.78, col, 1)
     d.ellipse((cx - 1, cy - 1, cx + 1, cy + 1), fill=accent)
+
+
+def _lcg(seed: int):
+    """Small deterministic generator so a background looks the same on every redraw."""
+    while True:
+        seed = (seed * 1103515245 + 12345) & 0x7FFFFFFF
+        yield seed >> 8
+
+
+def _lerp(a, b, t):
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+
+def _vertical(img, top, bottom):
+    d = ImageDraw.Draw(img)
+    for y in range(64):
+        d.line((0, y, 63, y), fill=_lerp(top, bottom, y / 63))
+
+
+# Every background stays dim (no channel above ~110) so digits and the date stay readable.
+def draw_background(img: Image.Image, name: str, accent) -> None:
+    d = ImageDraw.Draw(img)
+    if name == "night":
+        _vertical(img, (0, 2, 14), (6, 8, 30))
+        g = _lcg(7)
+        for i in range(30):
+            x, y = next(g) % 64, next(g) % 64
+            v = 40 + next(g) % 50
+            d.point((x, y), fill=(v, v, min(255, v + 25)))
+    elif name == "gradient":
+        _vertical(img, dimc(accent, 0.30), (0, 0, 0))
+    elif name == "grid":
+        for k in range(0, 64, 8):
+            d.line((k, 0, k, 63), fill=(20, 24, 34))
+            d.line((0, k, 63, k), fill=(20, 24, 34))
+    elif name == "rain":
+        g = _lcg(11)
+        for i in range(16):
+            x, y = next(g) % 72, next(g) % 64
+            d.line((x, y, x - 2, y + 6), fill=(30, 56, 100))
+    elif name == "dusk":
+        _vertical(img, (14, 8, 44), (84, 38, 46))
+
+
+def _extras_height(cfg: FaceConfig, wx) -> int:
+    return (7 if cfg.show_date else 0) + (7 if wx else 0)
+
+
+def _am_pm(img, cfg, now, x, y, accent):
+    if not cfg.format_24:
+        draw_text(img, x, y, "PM" if now.hour >= 12 else "AM", accent)
+
+
+def _hour_text(cfg, now) -> str:
+    h = now.hour if cfg.format_24 else (now.hour % 12 or 12)
+    return f"{h:02d}" if cfg.format_24 else f"{h:2d}"
+
+
+def _stacked(img, cfg, now, wx, col, accent):
+    """Hours over minutes, the largest digits the display can take."""
+    top = max(1, (64 - _extras_height(cfg, wx) - 42) // 2)
+    U2(img, (64 - 32) // 2, top - 8, _hour_text(cfg, now), col)
+    U2(img, (64 - 32) // 2, top + 22 - 8, f"{now.minute:02d}", col)
+    _am_pm(img, cfg, now, 50, top + 1, accent)
+    _extras(img, cfg, now, wx, accent)
+
+
+def _split(img, cfg, now, wx, col, accent):
+    """Hours and minutes each on their own panel."""
+    top = max(1, (64 - _extras_height(cfg, wx) - 24 - (7 if not cfg.format_24 else 0)) // 2)
+    d = ImageDraw.Draw(img)
+    fill = dimc(accent, 0.22)
+    d.rectangle((0, top, 30, top + 23), fill=fill)
+    d.rectangle((33, top, 63, top + 23), fill=fill)
+    U2(img, -1, top - 6, _hour_text(cfg, now), col)
+    U2(img, 32, top - 6, f"{now.minute:02d}", col)
+    _am_pm(img, cfg, now, 3, top + 26, accent)
+    _extras(img, cfg, now, wx, accent)
+
+
+def _date_block(img, cfg, now, wx, col, accent, y):
+    """The day of the month in large digits, weekday and month beneath; returns nothing."""
+    day = str(now.day)
+    U2(img, (64 - u2w(day)) // 2, y - 8, day, col)
+    s = now.strftime("%a %b").upper()
+    draw_text(img, (64 - text_width(s)) // 2, y + 21, s, accent)
+    if wx:
+        draw_text(img, (64 - text_width(wx)) // 2, y + 28, wx, accent)
+
+
+def _bigdate_digital(img, cfg, now, wx, col, accent):
+    t = f"{now.hour if cfg.format_24 else (now.hour % 12 or 12)}:{now.minute:02d}"
+    if not cfg.format_24:
+        t += "P" if now.hour >= 12 else "A"
+    U(img, (64 - big_w(t)) // 2, 0, t, col)
+    _date_block(img, cfg, now, wx, col, accent, 24)
+
+
+def _numerals(img, d, cx, cy, r, col):
+    for n, a in ((12, 0), (3, 90), (6, 180), (9, 270)):
+        t = str(n)
+        rad = math.radians(a - 90)
+        x = cx + math.cos(rad) * (r - 5)
+        y = cy + math.sin(rad) * (r - 5)
+        draw_text(img, int(round(x - text_width(t) / 2)), int(round(y - 2)), t, col)
 
 
 def render(cfg: FaceConfig, now, weather: Optional[dict] = None) -> Image.Image:
@@ -142,12 +269,25 @@ def render(cfg: FaceConfig, now, weather: Optional[dict] = None) -> Image.Image:
     img = Image.new("RGB", SIZE)
     col, accent = rgb(cfg.color), rgb(cfg.accent)
     wx = weather_text(weather) if cfg.weather else None
+    draw_background(img, cfg.background, accent)
     if cfg.kind == "analog":
+        if cfg.layout == "bigdate":
+            _analog(img, cfg, now, wx, col, accent, 0, small=True)
+            _date_block(img, cfg, now, wx, col, accent, 31)
+            return img
         extras = (7 if cfg.show_date else 0) + (7 if wx else 0)
         _analog(img, cfg, now, wx, col, accent, extras)
         _extras(img, cfg, now, wx, accent)
+        return img
+    _frame(ImageDraw.Draw(img), cfg.shape, accent)
+    if cfg.layout == "bigdate":
+        _bigdate_digital(img, cfg, now, wx, col, accent)
+        return img
+    if cfg.layout == "stacked":
+        _stacked(img, cfg, now, wx, col, accent)
+    elif cfg.layout == "split":
+        _split(img, cfg, now, wx, col, accent)
     else:
-        _frame(ImageDraw.Draw(img), cfg.shape, accent)
         _digital(img, cfg, now, wx, col, accent)
         _extras(img, cfg, now, wx, accent)
     return img
@@ -281,11 +421,13 @@ def install(app, sign, auto, live_engines) -> FaceEngine:
     @app.get("/api/clockface/preview.png")
     async def preview(kind: str = "digital", color: str = "#FFECBE", accent: str = "#FFA814",
                       shape: str = "plain", marks: str = "hours", format_24: bool = True,
-                      show_date: bool = True, weather: bool = False, scale: int = Query(4, ge=1, le=8)):
+                      show_date: bool = True, weather: bool = False,
+                      background: str = "black", layout: str = "classic", scale: int = Query(4, ge=1, le=8)):
         try:
             cfg = FaceConfig(kind=kind, color=color if color.startswith("#") else "#" + color,
                              accent=accent if accent.startswith("#") else "#" + accent, shape=shape,
-                             marks=marks, format_24=format_24, show_date=show_date, weather=weather)
+                             marks=marks, format_24=format_24, show_date=show_date, weather=weather,
+                             background=background, layout=layout)
         except ValueError as e:
             raise HTTPException(422, str(e))
         if cfg.weather:

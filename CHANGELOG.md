@@ -9,6 +9,7 @@
 - **Text with font and size.** The Text screen adds a font (Classic or Tiny) and a size to the colour, with a preview of the exact frame sent.
 - **Follows your system.** Light or dark, neutral and quiet.
 - **64x64 displays only.** On another size the page says so and sends nothing.
+- **Clock backgrounds and layouts.** Clock faces get six drawn backgrounds (black, night sky, gradient, grid, rain streaks, dusk) and four more layouts: stacked, big date and split for the digital face; numerals and big date for the analog face. Saved clock settings keep their look.
 - **Weather screen.** Menu > Weather draws Environment Canada's current conditions (api.weather.gc.ca, Canada only) on the sign as a looping animation: sunny, cloudy, rain or snow, with the place name, temperature and feels like. It updates itself when the weather changes. The preview can show each look.
 - **Kept:** now showing, text, Live Data (with weather on Home), OrcSDR Live and connection, displays, home location, updates.
 - **Gone from the page:** presets, playlists, the converter and the image creator. Their API routes stay.
