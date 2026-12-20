@@ -253,6 +253,7 @@ def create_app(address: str | None = None, display: dict | None = None,
         sign.follow_settings = True
         sign.start_supervisor()
         clock_task = asyncio.create_task(clock_date_keeper())
+        app.state.brightness_schedule.start()
         live = app.state.orcsdr_live
         if not autoconnect:
             pass
@@ -270,6 +271,7 @@ def create_app(address: str | None = None, display: dict | None = None,
                 log.warning("re-arming Live Data failed: %s", e)
         yield
         clock_task.cancel()
+        await app.state.brightness_schedule.stop()
         await auto.stop()
         await sign.stop_supervisor()
         await sign.disconnect()
@@ -292,6 +294,8 @@ def create_app(address: str | None = None, display: dict | None = None,
     _install_playlist(app, sign, auto)
     from .studio import install as _install_studio       # Image Converter / Image Creator
     _install_studio(app, sign, auto)
+    from .schedule import install as _install_schedule   # day/night brightness schedule
+    _install_schedule(app, sign)
     from .activity import labelled
 
     from .ble_sign import Superseded

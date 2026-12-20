@@ -41,7 +41,7 @@ PER_DISPLAY = {
     "rotate_180", "orcsdr_live_armed", "orcsdr_interval", "orcsdr_waterfall", "orcsdr_transport",
     "livedata_armed", "livedata_screens", "livedata_rotate", "livedata_rotate_s",
     "livedata_interval", "livedata_transport", "ai_buddy", "ai_auto_armed",
-    "sign_stuck_timeout_s", "sign_idle_action", "brightness",
+    "sign_stuck_timeout_s", "sign_idle_action", "brightness", "brightness_schedule",
 }
 
 
