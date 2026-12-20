@@ -294,6 +294,26 @@ def test_virtual_driver_and_driversign(tmp_path):
     assert s.device_png()
 
 
+def test_driversign_keeper_settles_instead_of_looping(tmp_path, caplog):
+    # A driver display must report link_ready once connected, or the keeper logs
+    # "connected but the sign is not answering" in a tight loop.
+    from orcpixels.drivers.sign import DriverSign
+    disp = {"id": "v64", "driver": "virtual", "profile": "virtual-64x64", "width": 64, "height": 64,
+            "options": {"out_dir": str(tmp_path)}, "address": "", "label": "Virtual"}
+    s = DriverSign(disp)
+
+    async def go():
+        await s.connect()
+        s.start_supervisor()
+        await asyncio.sleep(1.0)
+        ready = s.link_ready and s.connected
+        await s.stop_supervisor()
+        return ready
+    with caplog.at_level("DEBUG"):
+        assert run(go())
+    assert sum("not answering" in r.getMessage() for r in caplog.records) == 0
+
+
 def test_driversign_streams_animation_for_pixel_stream_panels():
     from orcpixels.drivers.sign import DriverSign
     u = Udp()

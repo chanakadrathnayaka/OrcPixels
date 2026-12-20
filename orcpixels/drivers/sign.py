@@ -41,6 +41,16 @@ class DriverSign(SignClient):
     def connected(self) -> bool:
         return bool(self.driver.connected)
 
+    @property
+    def link_ready(self) -> bool:
+        # A driver has no device_info/ack handshake; the keeper treats "connected but not
+        # ready" as a dead link and reconnects in a tight loop, so ready means connected.
+        return self.connected
+
+    @link_ready.setter
+    def link_ready(self, _value: bool) -> None:
+        pass
+
     async def _connect_locked(self, attempts: int = 3, strict: bool = False):
         if self.connected:
             return
