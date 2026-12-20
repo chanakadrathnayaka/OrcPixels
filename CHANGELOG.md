@@ -5,7 +5,7 @@
 ### New web UI
 - **A simpler page.** The web UI is rebuilt (Vite + TypeScript + Preact, bundle committed in `orcpixels/static/`) with three tabs: Home, Menu and Settings.
 - **Controls always in reach.** A dock keeps power, brightness and the connection button on every screen. Tabs sit at the bottom on a phone and in a left rail on a wide window.
-- **Menu.** Tiles for Animations (102 built in), Images (5 built in), Text, Clock and To-do. Calendar and Studio show as coming later.
+- **Menu.** Tiles for Text, Clock and To-do. Animations, Images, Calendar and Studio show as coming later; the built-in animations and images are not offered.
 - **Text with font and size.** The Text screen adds a font (Classic or Tiny) and a size to the colour, with a preview of the exact frame sent.
 - **Follows your system.** Light or dark, neutral and quiet.
 - **64x64 displays only.** On another size the page says so and sends nothing.
