@@ -14,6 +14,9 @@
 //     screen shows no clock time, only redrawn every 15 minutes).
 //   * the condition word comes from the state (SUNNY by day and CLEAR at night, PARTLY, CLOUDY, ...),
 //     where the card names every cloud sky CLOUDY and every clear sky CLEAR.
+//   * Window nook and Terrarium name the condition the same way; their high and low are the card's own
+//     (the temperature plus 3 and minus 4), given to the project's looks through the reading.
+//   * Day arc's RISE/SET line, a fixed text in the card, becomes the case's own sun line.
 //   * "cloudy" draws the cloud sky without its sun (the card's cloud sky always has one; that is
 //     the project's "partly cloudy").
 'use strict';
@@ -42,7 +45,11 @@ const NOSUN = [[
 const FEELS = [[
   "text(fmt(s.h), 3, 3, '#f3f0d7', 1, night ? null : '#2f6f7f');",
   "text('FEELS ' + deg(s.t - 2), 3, 3, '#f3f0d7', 1, night ? null : '#2f6f7f');"],
-  ['text(WXNAME[s.wx], 36, 29, ink);', 'text(s.word, 36, 29, ink);']];
+  ['text(WXNAME[s.wx], 36, 29, ink);', 'text(s.word, 36, 29, ink);'],
+  ['text(WXNAME[s.wx], 37, 48, \'#fff1c9\');', 'text(s.word, 37, 48, \'#fff1c9\');'],
+  ['var nm = WXNAME[s.wx];', 'var nm = s.word;'],
+  ["text(night ? 'RISE 7:58' : 'SET 4:18', 2, 2, night ? '#8a73c2' : '#2e2752');",
+   "text(s.sunline, 2, 2, night ? '#8a73c2' : '#2e2752');"]];
 // Moon page: the card hard-codes 20 Dec 2026 and works the phase out itself; the project's page
 // takes the date text and the phase from livefeeds.moon_phase, so they come from the state.
 const MOON = [
@@ -88,6 +95,28 @@ const CASES = [
   ['cat-partly-noon', 'cat', cozy, { h: 13, wx: 'cloud', h24: false }, 'partly cloudy'],
   ['cat-clear-night-24h', 'cat', cozy, { h: 22.5, wx: 'sun', h24: true }, 'clear night'],
   ['cat-cloudy-dusk', 'cat', cozyNoSun, { h: 17.75, wx: 'cloud', h24: true }, 'cloudy'],
+  ['nook-sunny-noon', 'nook', cozy, { h: 12.5, wx: 'sun', t: 9, word: 'SUNNY' }, 'sunny'],
+  ['nook-clear-night', 'nook', cozy, { h: 21, wx: 'sun', t: -4, word: 'CLEAR' }, 'clear night'],
+  ['nook-partly-dusk', 'nook', cozy, { h: 17.75, wx: 'cloud', t: 4, word: 'PARTLY' }, 'partly cloudy'],
+  ['nook-cloudy-noon', 'nook', cozyNoSun, { h: 14, wx: 'cloud', t: 7, word: 'CLOUDY' }, 'cloudy'],
+  ['nook-rain-morning', 'nook', cozy, { h: 8.25, wx: 'rain', t: 11, word: 'RAIN' }, 'rain'],
+  ['nook-snow-night', 'nook', cozy, { h: 22.18, wx: 'snow', t: -3, word: 'SNOW' }, 'snow'],
+  ['nook-storm-day', 'nook', cozy, { h: 13, wx: 'storm', t: 24, word: 'STORM' }, 'thunderstorm'],
+  ['jar-sunny-noon', 'jar', cozy, { h: 12.5, wx: 'sun', t: 9, word: 'SUNNY' }, 'sunny'],
+  ['jar-clear-night', 'jar', cozy, { h: 21, wx: 'sun', t: -4, word: 'CLEAR' }, 'clear night'],
+  ['jar-partly-dusk', 'jar', cozy, { h: 17.75, wx: 'cloud', t: 4, word: 'PARTLY' }, 'partly cloudy'],
+  ['jar-cloudy-noon', 'jar', cozyNoSun, { h: 14, wx: 'cloud', t: 7, word: 'CLOUDY' }, 'cloudy'],
+  ['jar-rain-morning', 'jar', cozy, { h: 8.25, wx: 'rain', t: 11, word: 'RAIN' }, 'rain'],
+  ['jar-snow-night', 'jar', cozy, { h: 22.18, wx: 'snow', t: -3, word: 'SNOW' }, 'snow'],
+  ['jar-storm-day', 'jar', cozy, { h: 13, wx: 'storm', t: 24, word: 'STORM' }, 'thunderstorm'],
+  ['hearth-noon-12h', 'hearth', cozy, { h: 12.5, wx: 'sun', h24: false }, 'sunny'],
+  ['hearth-night-24h', 'hearth', cozy, { h: 22.5, wx: 'sun', h24: true }, 'clear night'],
+  ['hearth-morning-12h', 'hearth', cozy, { h: 8.25, wx: 'cloud', h24: false }, 'partly cloudy'],
+  ['arc-day-set', 'arc', cozy, { h: 12.5, wx: 'sun', h24: false, sun: ['SET', 16, 18] }, 'sunny'],
+  ['arc-morning-cloudy', 'arc', cozyNoSun, { h: 8.25, wx: 'cloud', h24: true, sun: ['SET', 16, 18] }, 'cloudy'],
+  ['arc-dusk-rise', 'arc', cozy, { h: 17.75, wx: 'sun', h24: false, sun: ['RISE', 7, 58] }, 'sunny'],
+  ['arc-night-rise', 'arc', cozy, { h: 22.5, wx: 'sun', h24: true, sun: ['RISE', 7, 58] }, 'clear night'],
+  ['arc-night-partly-no-line', 'arc', cozy, { h: 3.5, wx: 'cloud', h24: false, sun: null }, 'partly cloudy'],
 ];
 // [id, phase (0 new .. 0.5 full .. 1 new), page top, day]
 const MOON_CASES = [
@@ -101,14 +130,22 @@ fs.mkdirSync(OUT, { recursive: true });
 const cases = [];
 for (const [id, look, mod, st, condition] of CASES) {
   const s = Object.assign({ h24: false }, st);
+  if (look === 'arc') {
+    const hm = (x) => { const hh = s.h24 ? x[1] : (x[1] % 12 || 12); return hh + ':' + (x[2] < 10 ? '0' : '') + x[2]; };
+    s.sunline = s.sun ? s.sun[0] + ' ' + hm(s.sun) : '';
+  }
   const px = mod.render(look, s, 0);
   fs.writeFileSync(path.join(OUT, id + '.png'), png(px));
   const c = { id, look, condition, h: s.h, phase: 0.62 };
-  if (look === 'glass') {
+  if (look === 'nook' || look === 'jar') {
+    c.t = s.t; c.high = s.t + 3; c.low = s.t - 4;
+  } else if (look === 'glass') {
     c.t = s.t; c.feels = s.t - 2; c.high = s.t + 3; c.low = s.t - 4;
     c.hourly = SEQ[s.wx].map((icon, k) => [s.t + [1, 0, -1, -2][k], icon]);
   } else {
-    c.h24 = s.h24; c.date = 'SUN 20 DEC';
+    c.h24 = s.h24;
+    if (look === 'cat') c.date = 'SUN 20 DEC';          // Hearth and Day arc have no date in the cards
+    if (look === 'arc') c.sun = s.sun;
   }
   cases.push(c);
 }

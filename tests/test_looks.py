@@ -37,9 +37,12 @@ def scene_for_case(c: dict) -> Scene:
                      low=c["low"], hourly=[(t, CONDITION_OF_ICON[i]) for t, i in c["hourly"]], phase=c["phase"])
     if c["look"] == "moon":
         return Scene(h=0, condition="sunny", t=0, phase=c["phase"], page_top=c["top"], page_day=c["day"])
+    if c["look"] in ("nook", "jar"):
+        return Scene(h=c["h"], condition=c["condition"], t=c["t"], high=c["high"], low=c["low"], phase=c["phase"])
     hh = math.floor(c["h"])
     return Scene(h=c["h"], condition=c["condition"], t=0, phase=c["phase"], hour=hh % 24,
-                 minute=math.floor((c["h"] - hh) * 60), h24=c["h24"], date=c["date"])
+                 minute=math.floor((c["h"] - hh) * 60), h24=c["h24"], date=c.get("date"),
+                 next_sun=tuple(c["sun"]) if c.get("sun") else None)
 
 
 @pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
@@ -55,7 +58,10 @@ def test_the_references_cover_every_sky_the_two_looks_draw():
     seen = {(c["look"], c["condition"]) for c in CASES}
     for cond in ("sunny", "clear night", "partly cloudy", "cloudy", "rain", "snow", "thunderstorm"):
         assert ("glass", cond) in seen
-    assert {c["look"] for c in CASES} == {"glass", "cat", "moon"}
+    assert {c["look"] for c in CASES} == set(LOOKS.LOOKS)
+    for look in ("nook", "jar"):
+        for cond in ("sunny", "clear night", "partly cloudy", "cloudy", "rain", "snow", "thunderstorm"):
+            assert (look, cond) in seen
 
 
 # ---- the budget and the loop
@@ -126,13 +132,13 @@ def test_the_high_and_low_stay_inside_the_frosted_panel():
 
 
 @pytest.mark.parametrize("h24", [True, False])
-def test_clock_look_text_stays_inside_64x64(h24):
-    """Digits, cat and date for every hour and minute that changes their width, 12 and 24 hour."""
-    look = LOOKS.LOOKS["cat"]
+@pytest.mark.parametrize("look", [lk for lk in LOOKS.LOOKS.values() if lk.screen == "clock"], ids=lambda lk: lk.id)
+def test_clock_look_text_stays_inside_64x64(look, h24):
+    """Digits, date and sun line for every hour and minute that changes their width, 12 and 24 hour."""
     for hour in range(24):
         for minute in (0, 9, 10, 19, 59):
             s = Scene(h=hour + minute / 60, condition="sunny", t=0, hour=hour, minute=minute, h24=h24,
-                      date="WED 30 SEP")
+                      date="WED 30 SEP", next_sun=("RISE", 10 + hour % 3, minute))
             c = CV.Canvas()
             look.draw(c, s, 0)
             assert c.text_off_canvas == 0, (hour, minute, h24)
@@ -321,9 +327,10 @@ def test_looped_snow_drifts_a_pixel_a_frame_and_jumps_back_once_a_loop():
 
 # ---- the registry
 def test_registry_lists_classic_first_and_each_look_on_its_screen():
-    assert LOOKS.ids("weather") == ["classic", "glass"] and LOOKS.ids("clock") == ["classic", "cat"]
-    assert LOOKS.listing("weather") == [{"id": "classic", "name": "Classic"}, {"id": "glass", "name": "Glass forecast"}]
-    assert LOOKS.listing("clock")[1] == {"id": "cat", "name": "Nap cat clock"}
+    assert LOOKS.ids("weather") == ["classic", "glass", "nook", "jar"]
+    assert LOOKS.ids("clock") == ["classic", "cat", "hearth", "arc"]
+    assert [x["name"] for x in LOOKS.listing("weather")] == ["Classic", "Glass forecast", "Window nook", "Terrarium"]
+    assert [x["name"] for x in LOOKS.listing("clock")] == ["Classic", "Nap cat clock", "Hearth", "Day arc"]
     assert LOOKS.ids("calendar") == ["classic", "moon"]
     assert LOOKS.listing("calendar")[1] == {"id": "moon", "name": "Moon page"}
     assert LOOKS.get("glass", "weather") is not None and LOOKS.get("glass", "clock") is None
@@ -366,3 +373,119 @@ def test_a_clock_look_takes_its_sky_at_the_start_of_the_minute():
     finally:
         for k in ("home_lat", "home_lon"):
             PLACE.OVERRIDE.pop(k, None)
+
+
+# ---- the cozy looks (ORCP-62): Window nook, Terrarium, Hearth, Day arc
+def _px(im, rgb, box):
+    x0, y0, x1, y1 = box
+    return any(im.getpixel((x, y)) == rgb for x in range(x0, x1) for y in range(y0, y1))
+
+
+@pytest.mark.parametrize("look_id", ["nook", "jar"])
+def test_cozy_weather_looks_show_no_clock_time_and_name_every_condition(look_id):
+    """Intent (ORCP-62): weather looks show the temperature and condition, never the clock time. The
+    same reading drawn at two wall-clock times differs only in the sky, never in the readout."""
+    lk = LOOKS.LOOKS[look_id]
+    morning = Scene(h=12.5, condition="rain", t=9, high=12, low=5, hour=9, minute=5, phase=0.5)
+    evening = Scene(h=12.5, condition="rain", t=9, high=12, low=5, hour=21, minute=47, phase=0.5)
+    assert render_scene(lk, morning, 2).tobytes() == render_scene(lk, evening, 2).tobytes()
+    words = {c: Scene(h=12, condition=c, t=0).word for c in SKIES}
+    assert len(set(words.values())) == 7                      # sunny and clear night share a sky by day
+
+
+def test_window_nook_high_and_low_come_from_the_forecast_and_hide_when_missing():
+    nook = LOOKS.LOOKS["nook"]
+    ink = CV.hx("#8fb3b5")
+    line = lambda s: _px(render_scene(nook, s, 0), ink, (36, 54, 64, 61))
+    kw = dict(h=12.5, condition="sunny", t=9, phase=0.5)
+    assert line(Scene(high=12, low=5, **kw)) and line(Scene(high=12, **kw)) and line(Scene(low=5, **kw))
+    assert not line(Scene(**kw))
+    assert render_scene(nook, Scene(**kw), 0).crop((0, 0, 64, 54)).tobytes() == \
+        render_scene(nook, Scene(high=12, low=5, **kw), 0).crop((0, 0, 64, 54)).tobytes()
+
+
+@pytest.mark.parametrize("look_id", ["nook", "jar"])
+def test_cozy_fog_is_the_cloudy_sky_plus_mist_inside_the_sky_area_only(look_id):
+    """Intent (ORCP-62): fog draws the cloudy sky plus the fog layer clipped to the sky area: the
+    sun is gone, the mist changes the sky box and nothing outside it."""
+    lk = LOOKS.LOOKS[look_id]
+    box = {"nook": (8, 8, 56, 40), "jar": (16, 15, 48, 53)}[look_id]
+    beside = {"nook": [(0, 0, 64, 8), (0, 8, 8, 40)], "jar": [(0, 0, 64, 15), (0, 15, 16, 54)]}[look_id]
+    kw = dict(h=12.5, t=4, high=7, low=0, phase=0.5)
+    fog = render_scene(lk, Scene(condition="fog", **kw), 0)
+    cloudy = render_scene(lk, Scene(condition="cloudy", **kw), 0)
+    assert fog.crop(box).tobytes() != cloudy.crop(box).tobytes()
+    for area in beside:
+        assert fog.crop(area).tobytes() == cloudy.crop(area).tobytes(), area
+    sun_core = (0xFF, 0xF6, 0xC8)
+    assert not _px(fog, sun_core, (0, 0, 64, 64)) and not _px(cloudy, sun_core, (0, 0, 64, 64))
+
+
+def test_cozy_looks_use_their_own_palettes():
+    for look_id in ("nook", "jar", "hearth", "arc"):
+        lk = LOOKS.LOOKS[look_id]
+        s = Scene(h=12.5, condition="sunny", t=4, high=6, low=0, phase=0.5, hour=12, minute=30,
+                  next_sun=("SET", 16, 18))
+        im = render_scene(lk, s, 0)
+        assert any(_px(im, CV.hx(c), (0, 0, 64, 64)) for c in lk.palette)
+
+
+def test_hearth_still_is_the_card_picture_and_a_date_only_adds_a_line():
+    """Hearth is a still of the minute with the fire up. The card has no date, so a date changes
+    the frame and the digits stay the same text."""
+    lk = LOOKS.LOOKS["hearth"]
+    assert lk.frames == 1
+    s = Scene(h=12.5, condition="sunny", t=0, hour=12, minute=30, h24=False)
+    dated = Scene(h=12.5, condition="sunny", t=0, hour=12, minute=30, h24=False, date="WED 30 SEP")
+    a, b = render_scene(lk, s, 0), render_scene(lk, dated, 0)
+    assert a.tobytes() != b.tobytes()
+    assert a.crop((0, 28, 64, 64)).tobytes() == b.crop((0, 28, 64, 64)).tobytes()      # below the mantel nothing moves
+    assert _px(b, CV.hx("#e8b07a"), (14, 16, 50, 21))
+
+
+def test_hearth_follows_12_and_24_hour():
+    lk = LOOKS.LOOKS["hearth"]
+    kw = dict(h=15.0, condition="sunny", t=0, hour=15, minute=5)
+    assert render_scene(lk, Scene(h24=True, **kw), 0).tobytes() != render_scene(lk, Scene(h24=False, **kw), 0).tobytes()
+
+
+def test_day_arc_sun_line_is_the_real_next_event_and_hides_without_a_home(monkeypatch):
+    """Intent (ORCP-62): RISE/SET shows the real next sunrise or sunset from the home location and hides
+    without one. The sample place is Portland; on 20 Dec 2026 sunset is about 4:30 pm local."""
+    from orcpixels.looks.scene import for_clock, sun_line
+    tz = PLACE.local(LF.sun_times(dt.date(2026, 12, 20), *HOME)[0]).tzinfo
+    rise, sset = (PLACE.local(t) for t in LF.sun_times(dt.date(2026, 12, 20), *HOME))
+    noon = for_clock(dt.datetime(2026, 12, 20, 12, 0, tzinfo=tz), "sunny", True, False)
+    assert noon.next_sun == ("SET", sset.hour, sset.minute)
+    assert sun_line(noon) == f"SET {sset.hour}:{sset.minute:02d}"
+    night = for_clock(dt.datetime(2026, 12, 20, 22, 0, tzinfo=tz), "sunny", False, False)
+    rise2 = PLACE.local(LF.sun_times(dt.date(2026, 12, 21), *HOME)[0])
+    assert night.next_sun == ("RISE", rise2.hour, rise2.minute)
+    assert sun_line(night) == f"RISE {rise2.hour % 12 or 12}:{rise2.minute:02d}"       # 12-hour follows the face
+    dawn = for_clock(dt.datetime(2026, 12, 20, 5, 0, tzinfo=tz), "sunny", True, False)
+    assert dawn.next_sun == ("RISE", rise.hour, rise.minute)
+    arc = LOOKS.LOOKS["arc"]
+    ink = CV.hx("#2e2752")
+    shown = render_scene(arc, noon, 0)
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lat", 999)
+    hidden_scene = for_clock(dt.datetime(2026, 12, 20, 12, 0, tzinfo=tz), "sunny", True, False)
+    assert hidden_scene.next_sun is None and sun_line(hidden_scene) is None
+    hidden = render_scene(arc, hidden_scene, 0)
+    line_box = (0, 0, 40, 8)
+    assert _px(shown, ink, line_box) and not _px(hidden, ink, line_box)
+
+
+def test_day_arc_sun_line_is_absent_where_the_sun_does_not_set(monkeypatch):
+    from orcpixels.looks.scene import for_clock
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lat", 80.0)
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lon", 0.0)
+    assert for_clock(dt.datetime(2026, 6, 20, 12, 0), "sunny", True, False).next_sun is None
+
+
+def test_day_arc_with_both_a_date_and_a_sun_line_stays_on_the_canvas():
+    arc = LOOKS.LOOKS["arc"]
+    s = Scene(h=12.5, condition="sunny", t=0, hour=12, minute=30, h24=False, date="WED 30 SEP",
+              next_sun=("RISE", 10, 58))
+    c = CV.Canvas()
+    arc.draw(c, s, 0)
+    assert c.text_off_canvas == 0

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .canvas import Canvas, mix, text_w
 from .layers import fog
-from .scene import ICONS, Scene, deg
+from .scene import ICONS, Scene, deg, hilo
 from .shading import env
 from .sky import is_night, sky
 
@@ -32,15 +32,6 @@ def icon(c: Canvas, x: int, y: int, kind: str, night: bool) -> None:
                 c.p(x + i, y + j, _INK[ch])
 
 
-def _hilo(s: Scene, room: int) -> str:
-    """'H12 L5' (just one half when the other is missing), squeezed to '12/5' when wide."""
-    parts = [p for p in (f"H{s.high}" if s.high is not None else "", f"L{s.low}" if s.low is not None else "") if p]
-    full = " ".join(parts)
-    if text_w(full) <= room or len(parts) < 2:
-        return full
-    return f"{s.high}/{s.low}"
-
-
 def draw(c: Canvas, s: Scene, f: int = 0) -> None:
     sk = s.sky
     sky(c, (0, 0, 63, 63), s.h, sk["wx"], f, cx=44, cy=11, cs=30, phase=s.phase, with_sun=sk["sun"], loop=LOOP)
@@ -61,9 +52,9 @@ def draw(c: Canvas, s: Scene, f: int = 0) -> None:
             c.p(x, y, col)
     c.text(deg(s.t), 6, 29, ink, 2)
     c.text(s.word, 36, 29, ink)
-    hilo = _hilo(s, 26)
-    if hilo:
-        c.text(hilo, min(36, 62 - text_w(hilo)), 36, sub)   # the panel ends at column 61
+    line = hilo(s, 26)
+    if line:
+        c.text(line, min(36, 62 - text_w(line)), 36, sub)   # the panel ends at column 61
     if s.hourly is None:
         return
     for x in range(6, 58, 2):
