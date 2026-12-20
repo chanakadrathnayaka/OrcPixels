@@ -108,3 +108,5 @@ input[type="search"] { font: inherit; padding: 6px 9px; border-radius: 8px; bord
   .logo-sm { display: block; }
   .dock { left: 0; bottom: 70px; }
 }
+.readout { margin: 0; line-height: 1.5; }
+.readout .big { font-size: 30px; font-weight: 600; }

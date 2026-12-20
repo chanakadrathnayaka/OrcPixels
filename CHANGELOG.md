@@ -9,6 +9,7 @@
 - **Text with font and size.** The Text screen adds a font (Classic or Tiny) and a size to the colour, with a preview of the exact frame sent.
 - **Follows your system.** Light or dark, neutral and quiet.
 - **64x64 displays only.** On another size the page says so and sends nothing.
+- **Weather screen.** Menu > Weather draws Environment Canada's current conditions (api.weather.gc.ca, Canada only) on the sign as a looping animation: sunny, cloudy, rain or snow, with the place name, temperature and feels like. It updates itself when the weather changes. The preview can show each look.
 - **Kept:** now showing, text, Live Data (with weather on Home), OrcSDR Live and connection, displays, home location, updates.
 - **Gone from the page:** presets, playlists, the converter and the image creator. Their API routes stay.
 - **Brightness schedule.** Settings sets a day and a night brightness with a start time each, at local time, with an "Also on weekends" toggle. The level is sent when day or night starts while OrcPixels runs; a manual change holds until the next start.

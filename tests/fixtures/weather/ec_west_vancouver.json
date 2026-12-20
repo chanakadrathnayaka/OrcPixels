@@ -1,0 +1,203 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "bc-99",
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -123.16,
+     49.33
+    ]
+   },
+   "properties": {
+    "name": {
+     "en": "West Vancouver",
+     "fr": "West Vancouver"
+    },
+    "currentConditions": {
+     "timestamp": {
+      "en": "2026-12-20T04:00:00Z",
+      "fr": "2026-12-20T04:00:00Z"
+     },
+     "temperature": {
+      "unitType": {
+       "en": "metric",
+       "fr": "metric"
+      },
+      "units": {
+       "en": "C",
+       "fr": "C"
+      },
+      "qaValue": {
+       "en": 100,
+       "fr": 100
+      },
+      "value": {
+       "en": 3.8,
+       "fr": 3.8
+      }
+     },
+     "iconCode": {
+      "format": "gif"
+     },
+     "station": {
+      "code": {
+       "en": "wwa",
+       "fr": "wwa"
+      },
+      "lat": {
+       "en": "49.35N",
+       "fr": "49.35N"
+      },
+      "lon": {
+       "en": "123.19W",
+       "fr": "123.19O"
+      },
+      "value": {
+       "en": "West Vancouver",
+       "fr": "West Vancouver"
+      }
+     }
+    },
+    "hourlyForecastGroup": {
+     "hourlyForecasts": [
+      {
+       "condition": {
+        "en": "Chance of showers",
+        "fr": "Possibilit\u00e9 d'averses"
+       },
+       "timestamp": "2026-12-20T05:00:00Z",
+       "iconCode": {
+        "format": "png",
+        "value": 36,
+        "url": "https://weather.gc.ca/weathericons/36.gif"
+       },
+       "lop": {
+        "category": {
+         "en": "Medium",
+         "fr": "Moyenne"
+        },
+        "units": {
+         "en": "%",
+         "fr": "%"
+        },
+        "value": {
+         "en": 60,
+         "fr": 60
+        }
+       },
+       "temperature": {
+        "unitType": {
+         "en": "metric",
+         "fr": "metric"
+        },
+        "units": {
+         "en": "C",
+         "fr": "C"
+        },
+        "value": {
+         "en": 3,
+         "fr": 3
+        }
+       },
+       "wind": {
+        "speed": {
+         "unitType": {
+          "en": "metric",
+          "fr": "metric"
+         },
+         "units": {
+          "en": "km/h",
+          "fr": "km/h"
+         },
+         "value": {
+          "en": 20,
+          "fr": 20
+         }
+        },
+        "direction": {
+         "windDirFull": {
+          "en": "East",
+          "fr": "Est"
+         },
+         "value": {
+          "en": "E",
+          "fr": "E"
+         }
+        }
+       }
+      },
+      {
+       "condition": {
+        "en": "Chance of showers",
+        "fr": "Possibilit\u00e9 d'averses"
+       },
+       "timestamp": "2026-12-20T06:00:00Z",
+       "iconCode": {
+        "format": "png",
+        "value": 36,
+        "url": "https://weather.gc.ca/weathericons/36.gif"
+       },
+       "lop": {
+        "category": {
+         "en": "Medium",
+         "fr": "Moyenne"
+        },
+        "units": {
+         "en": "%",
+         "fr": "%"
+        },
+        "value": {
+         "en": 60,
+         "fr": 60
+        }
+       },
+       "temperature": {
+        "unitType": {
+         "en": "metric",
+         "fr": "metric"
+        },
+        "units": {
+         "en": "C",
+         "fr": "C"
+        },
+        "value": {
+         "en": 3,
+         "fr": 3
+        }
+       },
+       "wind": {
+        "speed": {
+         "unitType": {
+          "en": "metric",
+          "fr": "metric"
+         },
+         "units": {
+          "en": "km/h",
+          "fr": "km/h"
+         },
+         "value": {
+          "en": 20,
+          "fr": 20
+         }
+        },
+        "direction": {
+         "windDirFull": {
+          "en": "East",
+          "fr": "Est"
+         },
+         "value": {
+          "en": "E",
+          "fr": "E"
+         }
+        }
+       }
+      }
+     ]
+    }
+   }
+  }
+ ]
+}
