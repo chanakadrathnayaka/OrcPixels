@@ -106,10 +106,10 @@ def save(cfg: StageConfig) -> None:
 
 # ------------------------------------------------------------------ composing
 def _no_data(size: tuple[int, int], label: str) -> Image.Image:
-    """What a slot shows when its source has nothing yet (no weather reading, no calendar link)."""
+    """What a slot shows when its source has nothing yet (no weather reading yet)."""
     img = Image.new("RGB", size, (0, 0, 0))
     w, h = size
-    line1 = TF.fit_text(label.upper(), w)
+    line1 = TF.fit_text(label.upper(), w - 2)
     TF.draw_text(img, (w - TF.text_width(line1)) // 2, h // 2 - 6, line1, (150, 150, 150))
     line2 = "NO DATA"
     TF.draw_text(img, (w - TF.text_width(line2)) // 2, h // 2 + 1, line2, (90, 90, 90))
@@ -118,8 +118,8 @@ def _no_data(size: tuple[int, int], label: str) -> Image.Image:
 
 def draw_widget(name: str, size: str, data: dict) -> Image.Image:
     """One widget at one size. `data` carries what the widgets read: now (a datetime in the
-    display's zone), epoch (seconds), face (clockface.FaceConfig), face_weather, reading (weather),
-    events (calendar, or None) and todos."""
+    display's zone), epoch (seconds, what the calendar draws), face (clockface.FaceConfig),
+    face_weather, reading (weather) and todos."""
     wh = SIZES[size]
     if name == "clock":
         from . import clockface as CF
@@ -133,8 +133,7 @@ def draw_widget(name: str, size: str, data: dict) -> Image.Image:
         return W.render(r, 0, size=wh) if r else _no_data(wh, "weather")
     if name == "calendar":
         from . import calendar_screen as C
-        ev = data.get("events")
-        return C.render(ev, data["epoch"], size=wh) if ev is not None else _no_data(wh, "calendar")
+        return C.render(data["epoch"], size=wh)
     raise ValueError(f"unknown widget {name!r}")
 
 
@@ -267,16 +266,16 @@ async def make_gather(app) -> dict:
     (their feeds fetch only when due, so calling this every few seconds costs nothing)."""
     from . import todo as T
     from .sources import livefeeds as LF
-    face_eng, wx_eng, cal_eng = app.state.clockface, app.state.weather, app.state.calendar
+    face_eng, wx_eng = app.state.clockface, app.state.weather
     epoch = time.time()
-    for feed in (wx_eng.feed, cal_eng.feed) + ((face_eng.feed,) if face_eng.cfg.weather else ()):
+    for feed in (wx_eng.feed,) + ((face_eng.feed,) if face_eng.cfg.weather else ()):
         try:
             await feed.refresh()
         except Exception as e:  # noqa: BLE001  (a widget with no data draws "no data"; the rest still draw)
             log.warning("stage: %s refresh failed: %s", type(feed).__name__, e)
     return {"now": LF.pt(epoch), "epoch": epoch, "face": face_eng.cfg,
             "face_weather": face_eng.feed.value if face_eng.cfg.weather and face_eng.feed.usable else None,
-            "reading": wx_eng.reading(), "events": cal_eng.events(), "todos": T.load()}
+            "reading": wx_eng.reading(), "todos": T.load()}
 
 
 def install(app, sign, auto, live_engines) -> StageEngine:

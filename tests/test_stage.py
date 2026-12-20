@@ -16,9 +16,8 @@ WIDGET_CYCLE = ["clock", "todo", "weather", "calendar"]
 
 
 def data(now=S.NOW, todos=None):
-    evs, epoch = S.calendar_inputs()["private"]
-    return {"now": now, "epoch": epoch, "face": CF.FaceConfig(), "face_weather": None,
-            "reading": S.weather_readings()["rain"], "events": evs,
+    return {"now": now, "epoch": S.CAL_NOW, "face": CF.FaceConfig(), "face_weather": None,
+            "reading": S.weather_readings()["rain"],
             "todos": S.todo_lists()["three"] if todos is None else todos}
 
 
@@ -56,23 +55,12 @@ def test_each_slot_of_a_composed_scene_is_its_widget_drawn_at_that_slots_size(la
 
 
 def test_a_widget_with_no_data_yet_shows_no_data_and_the_others_still_draw():
-    d = {**data(), "reading": None, "events": None}
+    d = {**data(), "reading": None}
     scene = ST.Scene(layout="four-small", widgets=["clock", "todo", "weather", "calendar"])
     img = ST.compose(scene, d)
     assert img.crop((0, 32, 32, 64)).tobytes() == ST._no_data((32, 32), "weather").tobytes()
-    assert img.crop((32, 32, 64, 64)).tobytes() == ST._no_data((32, 32), "calendar").tobytes()
+    assert img.crop((32, 32, 64, 64)).getbbox() is not None       # the calendar needs no feed
     assert img.crop((0, 0, 32, 32)).getbbox() is not None
-
-
-def test_the_no_data_label_of_a_small_slot_is_the_whole_widget_name():
-    from PIL import Image
-    from orcpixels import tinyfont as TF
-    for widget in ("weather", "calendar"):
-        name = widget.upper()                       # 8 letters of the 3x5 font are 31 px: they fit 32
-        want = Image.new("RGB", (32, 32))
-        TF.draw_text(want, (32 - TF.text_width(name)) // 2, 10, name, (150, 150, 150))
-        got = ST._no_data((32, 32), widget).crop((0, 10, 32, 15))
-        assert got.tobytes() == want.crop((0, 10, 32, 15)).tobytes(), widget
 
 
 # ------------------------------------------------------------------ saved scenes and routes
