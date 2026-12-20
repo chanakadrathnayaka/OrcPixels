@@ -29,7 +29,7 @@ function Updates() {
             <button class="ghost" disabled={act.busy} onClick={() => act.run(async () => setU(await api<Upd>("/api/update/check", {})))}>Check now</button>
             {u.can_install && (
               <button class="primary" disabled={act.busy}
-                onClick={() => { if (confirm(`Install OrcPixels ${u.latest?.version} now? It restarts after the update.`)) act.run(() => api("/api/update/install", {})); }}>Update now</button>
+                onClick={() => { if (confirm(`Install PixelMate ${u.latest?.version} now? It restarts after the update.`)) act.run(() => api("/api/update/install", {})); }}>Update now</button>
             )}
           </div>
           <p class="muted small">Updates install only when you press Update now. <a href={u.releases_page} target="_blank" rel="noopener">Releases</a></p>
@@ -50,7 +50,7 @@ function Displays({ dash }: { dash: Dash | null }) {
   return (
     <div class="card">
       <h2>Display</h2>
-      <p class="muted">OrcPixels supports 64x64 displays only.</p>
+      <p class="muted">PixelMate supports 64x64 displays only.</p>
       <ul class="list">
         {(data?.displays ?? []).map((d) => (
           <li key={d.id}>
@@ -198,7 +198,7 @@ function Schedule() {
   return (
     <div class="card">
       <h2>Brightness schedule</h2>
-      <p class="muted">Dims the display at night and brightens it by day, at your local time, while OrcPixels is running.</p>
+      <p class="muted">Dims the display at night and brightens it by day, at your local time, while PixelMate is running.</p>
       <label class="chk"><input type="checkbox" checked={s.enabled} onChange={(e) => set({ enabled: (e.target as HTMLInputElement).checked })} /> Use a schedule</label>
       <div class="form">
         <label><span>Day starts</span><input type="time" value={s.day_start} onInput={(e) => set({ day_start: (e.target as HTMLInputElement).value })} /></label>

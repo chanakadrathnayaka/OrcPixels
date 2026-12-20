@@ -36,7 +36,7 @@ export function App() {
   return (
     <div class="shell">
       <aside class="rail">
-        <div class="brand"><img src="/logo.png" alt="" width="28" height="28" /><b>OrcPixels</b></div>
+        <div class="brand"><img src="/logo.png" alt="" width="28" height="28" /><b>PixelMate</b></div>
         <nav class="tabs" aria-label="Screens">
           {TABS.map((t) => (
             <button key={t.id} class={loc.tab === t.id ? "tab on" : "tab"} aria-current={loc.tab === t.id ? "page" : undefined}
@@ -55,7 +55,7 @@ export function App() {
         <main>
           {!supported && dash && (
             <div class="notice" role="alert">
-              This display is {dash.display.width}x{dash.display.height}. OrcPixels now supports 64x64 displays only,
+              This display is {dash.display.width}x{dash.display.height}. PixelMate now supports 64x64 displays only,
               so sending content is turned off. Pick a 64x64 display in Settings.
             </div>
           )}

@@ -16,7 +16,7 @@ export function Bar({ dash, offline }: { dash: Dash | null; offline: string | nu
   }, [st?.brightness, dragging]);
 
   const connected = !!dash?.connected;
-  const state = offline ? "Server unreachable" : !dash ? "Connecting to OrcPixels" : connected ? "Connected" : "Not connected";
+  const state = offline ? "Server unreachable" : !dash ? "Connecting to PixelMate" : connected ? "Connected" : "Not connected";
   const power = st?.power;
 
   return (
