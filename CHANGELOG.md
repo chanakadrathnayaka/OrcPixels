@@ -8,6 +8,7 @@
 - **Menu.** Tiles for Text, Clock and To-do. Animations and Images show as coming later; the built-in animations and images are not offered.
 - **Text with font and size.** The Text screen adds a font (Classic or Tiny) and a size to the colour, with a preview of the exact frame sent.
 - **Follows your system.** Light or dark, neutral and quiet.
+- **Long to-do tasks slide.** A task too wide for the 64x64 screen now slides sideways (resting at both ends) instead of being cut off; short tasks stay still. The web preview animates the same way.
 - **64x64 displays only.** On another size the page says so and sends nothing.
 - **Clock backgrounds and layouts.** Clock faces get six drawn backgrounds (black, night sky, gradient, grid, rain streaks, dusk) and four more layouts: stacked, big date and split for the digital face; numerals and big date for the analog face. Saved clock settings keep their look.
 - **Clock previews.** Each clock layout, background and shape is shown as a 64x64 picture on the Clock screen, so you see it before choosing it.

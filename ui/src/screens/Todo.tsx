@@ -26,9 +26,9 @@ export function Todo({ supported }: { supported: boolean }) {
   return (
     <div class="card">
       <h2>To-do list</h2>
-      <p class="muted">Saved on this PC. The sign shows the clock and the first {t?.visible ?? 5} open tasks.</p>
+      <p class="muted">Saved on this PC. The sign shows the clock and the first {t?.visible ?? 5} open tasks. A task too long for the screen slides sideways.</p>
       <div class="split">
-        <img class="preview" src={`/api/todos/preview.png?scale=4&r=${rev}`} width={256} height={256}
+        <img class="preview" src={`/api/todos/preview.gif?scale=4&r=${rev}`} width={256} height={256}
           alt="Preview of the to-do screen as drawn on the sign" />
         <div style="flex:1;min-width:220px">
           <form class="row" onSubmit={add}>
