@@ -565,7 +565,13 @@ class TidesScreen(Screen):
         e = nxt[min(page_of(k, 2, self.per), len(nxt) - 1)]
         txt(img, 43, 0, "HIGH" if e["type"] == "H" else "LOW", AMB if e["type"] == "H" else LPB)
         txt(img, 43, 6, fit(LF.hm12(e["t"]), 21), CREAM)
-        txt(img, 43, 11, fit(f"{e['v']:.1f}M", 21), OG2)
+        txt(img, 43, 11, fit(tide_m(e["v"]), 21), OG2)
+
+
+def tide_m(v: float) -> str:
+    """Tide height to 0.1 m; a low just under datum (-0.04 m) reads 0.0M, not -0.0M."""
+    s = f"{v:.1f}"
+    return ("0.0" if s == "-0.0" else s) + "M"
 
 
 def trend_arrow(tr_m: float) -> str:

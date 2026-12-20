@@ -531,7 +531,7 @@ class Tides64(S64):
             hc = AMB if e["type"] == "H" else LPB
             T(img, 0, y, "HIGH" if e["type"] == "H" else "LOW", hc if on else dimc(hc, 0.55))
             T(img, 20, y, LF.hm12(e["t"]), CREAM if on else GREY)
-            RT(img, 63, y, f"{e['v']:.1f}M", OG2 if on else dimc(OG2, 0.5))
+            RT(img, 63, y, SC.tide_m(e["v"]), OG2 if on else dimc(OG2, 0.5))
 
 
 @reg

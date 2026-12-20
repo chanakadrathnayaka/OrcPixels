@@ -208,6 +208,11 @@ def test_tides_and_interpolation(net):
     assert LF.tide_height(ev, a["t"]) == pytest.approx(a["v"])
 
 
+def test_tide_heights_read_in_metres_without_negative_zero():
+    """Ask: metric units. tides.json's lows include -0.039 m, just under datum."""
+    assert [SC.tide_m(x) for x in (1.896, -0.039, -0.128)] == ["1.9M", "0.0M", "-0.1M"]
+
+
 def test_river_ogc_then_legacy_fallback(net, monkeypatch):
     v = fetch(LF.River).value
     assert v["via"] == "ogc" and "WILLAMETTE" in v["site"].upper()
