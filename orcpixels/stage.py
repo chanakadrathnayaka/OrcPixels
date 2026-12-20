@@ -109,7 +109,7 @@ def _no_data(size: tuple[int, int], label: str) -> Image.Image:
     """What a slot shows when its source has nothing yet (no weather reading, no calendar link)."""
     img = Image.new("RGB", size, (0, 0, 0))
     w, h = size
-    line1 = TF.fit_text(label.upper(), w - 2)
+    line1 = TF.fit_text(label.upper(), w)
     TF.draw_text(img, (w - TF.text_width(line1)) // 2, h // 2 - 6, line1, (150, 150, 150))
     line2 = "NO DATA"
     TF.draw_text(img, (w - TF.text_width(line2)) // 2, h // 2 + 1, line2, (90, 90, 90))

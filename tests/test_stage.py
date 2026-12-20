@@ -64,6 +64,17 @@ def test_a_widget_with_no_data_yet_shows_no_data_and_the_others_still_draw():
     assert img.crop((0, 0, 32, 32)).getbbox() is not None
 
 
+def test_the_no_data_label_of_a_small_slot_is_the_whole_widget_name():
+    from PIL import Image
+    from orcpixels import tinyfont as TF
+    for widget in ("weather", "calendar"):
+        name = widget.upper()                       # 8 letters of the 3x5 font are 31 px: they fit 32
+        want = Image.new("RGB", (32, 32))
+        TF.draw_text(want, (32 - TF.text_width(name)) // 2, 10, name, (150, 150, 150))
+        got = ST._no_data((32, 32), widget).crop((0, 10, 32, 15))
+        assert got.tobytes() == want.crop((0, 10, 32, 15)).tobytes(), widget
+
+
 # ------------------------------------------------------------------ saved scenes and routes
 @pytest.fixture
 def app(monkeypatch):
