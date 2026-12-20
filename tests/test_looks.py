@@ -1,0 +1,313 @@
+"""Looks (ORCP-61, from the ORCP-58 plan): 64x64 designs drawn from the kept ORCP-49 and ORCP-50
+design cards for the weather and clock screens.
+
+Intent (captain, via ORCP-58): build the kept cozy and outdoor designs into the weather and clock
+screens, drawn in code from the card code (no project images or animations), the first two being
+Glass forecast and Nap cat clock. The pictures in tests/fixtures/looks/ref/ are rendered from the
+cards' own JavaScript by tools/render_look_refs.js; frame 0 of each look must equal them.
+"""
+import datetime as dt
+import json
+import math
+from pathlib import Path
+
+import pytest
+from PIL import Image
+
+from orcpixels import looks as LOOKS
+from orcpixels import place as PLACE
+from orcpixels.looks import canvas as CV
+from orcpixels.looks import shading, sky
+from orcpixels.looks.registry import render_scene
+from orcpixels.looks.scene import ICONS, SKIES, Scene, clock_text, deg
+from orcpixels.render import encode_gif
+from orcpixels.sources import livefeeds as LF
+from orcpixels.studio import BIG_GIF
+from orcpixels import weather as W
+
+REF = Path(__file__).parent / "fixtures/looks/ref"
+CASES = json.loads((REF / "cases.json").read_text())
+CONDITION_OF_ICON = {v: k for k, v in reversed(list(ICONS.items()))}      # 'cloud' -> 'cloudy', ...
+HOURLY = [(-2, "rain"), (-3, "cloudy"), (-4, "snow"), (-5, "sunny")]
+
+
+def scene_for_case(c: dict) -> Scene:
+    if c["look"] == "glass":
+        return Scene(h=c["h"], condition=c["condition"], t=c["t"], feels=c["feels"], high=c["high"],
+                     low=c["low"], hourly=[(t, CONDITION_OF_ICON[i]) for t, i in c["hourly"]], phase=c["phase"])
+    hh = math.floor(c["h"])
+    return Scene(h=c["h"], condition=c["condition"], t=0, phase=c["phase"], hour=hh % 24,
+                 minute=math.floor((c["h"] - hh) * 60), h24=c["h24"], date=c["date"])
+
+
+@pytest.mark.parametrize("case", CASES, ids=[c["id"] for c in CASES])
+def test_frame_zero_is_the_card_picture(case):
+    """Frame 0 equals the card's own rendering of the same inputs (patched only where the project's
+    looks differ on purpose, see tools/render_look_refs.js)."""
+    ref = Image.open(REF / f"{case['id']}.png").convert("RGB")
+    got = render_scene(LOOKS.LOOKS[case["look"]], scene_for_case(case), 0)
+    assert got.tobytes() == ref.tobytes()
+
+
+def test_the_references_cover_every_sky_the_two_looks_draw():
+    seen = {(c["look"], c["condition"]) for c in CASES}
+    for cond in ("sunny", "clear night", "partly cloudy", "cloudy", "rain", "snow", "thunderstorm"):
+        assert ("glass", cond) in seen
+    assert {c["look"] for c in CASES} == {"glass", "cat"}
+
+
+# ---- the budget and the loop
+def weather_looks():
+    return [lk for lk in LOOKS.LOOKS.values() if lk.screen == "weather"]
+
+
+@pytest.mark.parametrize("hour", [3.0, 7.2, 12.5, 17.75, 22.5])
+@pytest.mark.parametrize("cond", list(SKIES))
+@pytest.mark.parametrize("look", weather_looks(), ids=lambda lk: lk.id)
+def test_every_weather_look_fits_one_send_and_loops_without_a_seam(look, cond, hour):
+    """Intent (ORCP-58): every look x condition loop is at most the studio's 15 KB (about 14 s of
+    Bluetooth) and frame N equals frame 0, so the loop closes."""
+    s = Scene(h=hour, condition=cond, t=-3, feels=-6, high=2, low=-9, hourly=HOURLY, phase=0.62)
+    frames = [render_scene(look, s, i) for i in range(look.frames)]
+    assert len({f.tobytes() for f in frames}) > 1                                   # it moves
+    assert render_scene(look, s, look.frames).tobytes() == frames[0].tobytes()
+    assert len(encode_gif(frames, look.frame_ms)) <= BIG_GIF
+
+
+def test_the_loop_check_can_fail():
+    """A motion that does not repeat on the loop length is caught by the seam comparison."""
+    s = Scene(h=17.75, condition="rain", t=1, feels=0, high=2, low=-1, hourly=HOURLY, phase=0.5)
+    glass = LOOKS.LOOKS["glass"]
+    assert render_scene(glass, s, glass.frames // 2).tobytes() != render_scene(glass, s, 0).tobytes()
+
+
+# ---- text stays on the screen
+TEMPS = list(range(-30, 41))
+
+
+@pytest.mark.parametrize("cond", ["sunny", "rain", "partly cloudy"])
+def test_weather_look_text_stays_inside_64x64_from_minus_30_to_40(cond):
+    """Intent (ORCP-58): text in bounds from -30 to 40 degrees. The temperatures, feels like, high,
+    low and hours ahead all swing over the range at once, in the widest combinations."""
+    for look in weather_looks():
+        for t in TEMPS:
+            for h in (3.0, 12.5):
+                s = Scene(h=h, condition=cond, t=t, feels=40 - (t + 30) // 2 - 30, high=t + 3, low=t - 4,
+                          hourly=[(t, "rain"), (-t, "snow"), (t - 1, "sunny"), (min(40, -t - 1), "cloudy")])
+                c = CV.Canvas()
+                look.draw(c, s, 0)
+                assert c.text_off_canvas == 0, (look.id, t)
+
+
+def test_the_widest_readouts_are_the_ones_tried():
+    s = Scene(h=12, condition="partly cloudy", t=-30, feels=-30, high=40, low=-30, hourly=[(-30, "rain")] * 4)
+    c = CV.Canvas()
+    LOOKS.LOOKS["glass"].draw(c, s, 0)
+    assert c.text_off_canvas == 0
+    assert CV.text_w("H40 L-30") > 26 > CV.text_w("40/-30")        # why the glass panel squeezes it
+
+
+@pytest.mark.parametrize("h24", [True, False])
+def test_clock_look_text_stays_inside_64x64(h24):
+    """Digits, cat and date for every hour and minute that changes their width, 12 and 24 hour."""
+    look = LOOKS.LOOKS["cat"]
+    for hour in range(24):
+        for minute in (0, 9, 10, 19, 59):
+            s = Scene(h=hour + minute / 60, condition="sunny", t=0, hour=hour, minute=minute, h24=h24,
+                      date="WED 30 SEP")
+            c = CV.Canvas()
+            look.draw(c, s, 0)
+            assert c.text_off_canvas == 0, (hour, minute, h24)
+
+
+def test_clock_text_follows_12_and_24_hour():
+    s = Scene(h=0, condition="sunny", t=0, hour=0, minute=5, h24=False)
+    assert clock_text(s) == "12:05"
+    s.h24 = True
+    assert clock_text(s) == "0:05"
+    assert clock_text(Scene(h=0, condition="sunny", t=0, hour=13, minute=9, h24=False)) == "1:09"
+    assert deg(-7) == "-7\u00b0" and deg(12) == "12\u00b0"
+
+
+# ---- missing forecast pieces hide their lines
+def test_missing_high_low_and_hours_hide_those_lines():
+    glass = LOOKS.LOOKS["glass"]
+    full = Scene(h=12.5, condition="sunny", t=9, feels=7, high=12, low=5, hourly=HOURLY, phase=0.5)
+    bare = Scene(h=12.5, condition="sunny", t=9, feels=7, phase=0.5)
+    ink, sub = (0x0F, 0x22, 0x30), (0x1F, 0x42, 0x56)         # the panel's day text colours
+    a, b = render_scene(glass, full, 0), render_scene(glass, bare, 0)
+    row = lambda im, c, x0, y0, y1: [(x, y) for y in range(y0, y1) for x in range(x0, 64) if im.getpixel((x, y)) == c]
+    assert row(a, sub, 36, 36, 42) and not row(b, sub, 36, 36, 42)     # the high/low line, right of the temperature
+    assert row(a, ink, 0, 43, 60) and not row(b, ink, 0, 43, 60)       # the four hours
+    assert row(b, ink, 36, 29, 34) and row(b, ink, 0, 29, 38)          # the temperature and condition stay
+    half = Scene(h=12.5, condition="sunny", t=9, feels=7, high=12, phase=0.5)
+    assert row(render_scene(glass, half, 0), sub, 36, 36, 42)          # one half alone still shows
+
+
+def test_the_word_is_sunny_by_day_and_clear_at_night_and_each_condition_has_its_own():
+    day = {c: Scene(h=12, condition=c, t=0).word for c in SKIES}
+    assert day == {"sunny": "SUNNY", "clear night": "SUNNY", "partly cloudy": "PARTLY", "cloudy": "CLOUDY",
+                   "fog": "FOG", "rain": "RAIN", "snow": "SNOW", "thunderstorm": "STORM"}
+    assert Scene(h=22, condition="sunny", t=0).word == "CLEAR" and Scene(h=22, condition="clear night", t=0).word == "CLEAR"
+
+
+def test_all_eight_conditions_draw_differently():
+    glass = LOOKS.LOOKS["glass"]
+    pics = {c: render_scene(glass, Scene(h=12.5, condition=c, t=4, feels=3, phase=0.5), 3).tobytes() for c in SKIES}
+    # sunny and clear night are the same sky by day; the word is what differs at night
+    assert len({p for k, p in pics.items() if k != "clear night"}) == 7
+    night = {c: render_scene(glass, Scene(h=23, condition=c, t=4, feels=3, phase=0.5), 3).tobytes() for c in SKIES}
+    assert night["sunny"] == night["clear night"]
+
+
+def test_fog_adds_mist_over_the_sky_only_and_cloudy_has_no_sun():
+    glass = LOOKS.LOOKS["glass"]
+    kw = dict(h=12.5, t=4, feels=3, phase=0.5)
+    fog = render_scene(glass, Scene(condition="fog", **kw), 0)
+    cloudy = render_scene(glass, Scene(condition="cloudy", **kw), 0)
+    partly = render_scene(glass, Scene(condition="partly cloudy", **kw), 0)
+    assert fog.crop((0, 0, 64, 24)).tobytes() != cloudy.crop((0, 0, 64, 24)).tobytes()
+    # below the panel's top the words differ (FOG vs CLOUDY); the bottom hours row is the panel's own
+    assert fog.crop((0, 44, 64, 64)).tobytes() != cloudy.crop((0, 44, 64, 64)).tobytes()
+    sun_core = (0xFF, 0xF6, 0xC8)
+    px = lambda im, c: any(im.getpixel((x, y)) == c for x in range(64) for y in range(25))
+    assert px(partly, sun_core) and not px(cloudy, sun_core) and not px(fog, sun_core)
+
+
+def test_a_moon_phase_changes_the_night_sky():
+    glass = LOOKS.LOOKS["glass"]
+    full = render_scene(glass, Scene(h=23, condition="sunny", t=0, feels=0, phase=0.5), 0)
+    new = render_scene(glass, Scene(h=23, condition="sunny", t=0, feels=0, phase=0.02), 0)
+    assert full.tobytes() != new.tobytes()
+
+
+# ---- the sky clock
+HOME = (45.5152, -122.6784)         # the suite's sample place
+
+
+def local_hour(ts):
+    d = PLACE.local(ts)
+    return d.hour + d.minute / 60 + d.second / 3600
+
+
+def test_dawn_lands_on_sunrise_and_dusk_on_sunset():
+    day = dt.date(2026, 12, 20)
+    rise, sset = LF.sun_times(day, *HOME)
+    r, s = local_hour(rise), local_hour(sset)
+    tz = PLACE.local(rise).tzinfo
+
+    def at(h):
+        return dt.datetime(2026, 12, 20, int(h), int(h % 1 * 60), int(h * 3600 % 60), tzinfo=tz)
+    assert sky.design_hour(at(r)) == pytest.approx(7.0, abs=0.02)
+    assert sky.design_hour(at(s)) == pytest.approx(18.0, abs=0.02)
+    assert sky.design_hour(at((r + s) / 2)) == pytest.approx(12.5, abs=0.05)      # midday is midway
+    assert 5 < r < 9 and 15 < s < 19                                           # a Portland December day
+    late = sky.design_hour(dt.datetime(2026, 12, 20, 23, 59, tzinfo=tz))
+    early = sky.design_hour(dt.datetime(2026, 12, 21, 0, 0, tzinfo=tz))
+    assert 0 < (early - late) % 24 < 0.1                   # one steady night across midnight
+    assert 6.9 < sky.design_hour(at(r - 1 / 60)) < 7.0 and 18.0 < sky.design_hour(at(s + 1 / 60)) < 18.1
+
+
+def test_midsummer_and_midwinter_days_differ_but_stay_in_the_design_range():
+    tz = PLACE.local(LF.sun_times(dt.date(2026, 6, 20), *HOME)[0]).tzinfo
+    noon = lambda d: sky.design_hour(dt.datetime(d.year, d.month, d.day, 13, 0, tzinfo=tz))
+    assert 11 < noon(dt.date(2026, 6, 20)) < 14 and 11 < noon(dt.date(2026, 12, 20)) < 14
+    assert noon(dt.date(2026, 6, 20)) != noon(dt.date(2026, 12, 20))
+
+
+def test_without_a_home_the_design_uses_its_fixed_hours(monkeypatch):
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lat", 999)
+    assert PLACE.home() is None
+    now = dt.datetime(2026, 12, 20, 6, 45)
+    assert sky.design_hour(now) == 6.75
+
+
+def test_where_the_sun_does_not_set_the_design_uses_its_fixed_hours(monkeypatch):
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lat", 80.0)
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lon", 0.0)
+    assert LF.sun_times(dt.date(2026, 6, 20), 80.0, 0.0) == (None, None)
+    assert sky.design_hour(dt.datetime(2026, 6, 20, 15, 30)) == 15.5
+
+
+def test_the_sky_is_taken_at_the_quarter_hour():
+    assert sky.slot_start(dt.datetime(2026, 12, 20, 13, 59, 59)) == dt.datetime(2026, 12, 20, 13, 45)
+    assert sky.slot_start(dt.datetime(2026, 12, 20, 14, 0)) == dt.datetime(2026, 12, 20, 14, 0)
+
+
+# ---- the kit
+def test_mix_rounds_halves_up_like_the_cards():
+    assert CV.mix("#000000", "#ffffff", 0.5) == "#808080"          # 127.5 -> 128 (Python's round gives 127)
+    assert CV.mix("#102030", "#ffffff", 0) == "#102030" and CV.mix("#102030", "#ffffff", 1) == "#ffffff"
+    assert CV.jsround(-0.5) == 0 and CV.jsround(2.5) == 3
+
+
+def test_text_widths_follow_the_card_glyphs():
+    assert CV.text_w("12:59", 3) == 51 and CV.text_w("40\u00b0", 2) == 8 * 2 + 6 - 2
+    assert CV.text_w("A B") == 10 and CV.text_w("\u00b0") == 2
+
+
+def test_the_degree_sign_is_two_pixels_wide_and_soft_digits_cut_their_corners():
+    c = CV.Canvas()
+    c.text("\u00b0", 10, 10, "#ffffff")
+    lit = {(i, j) for i in range(64) for j in range(64) if c.buf[j * 64 + i]}
+    assert lit == {(10, 10), (11, 10), (10, 11), (11, 11)}
+    plain, soft = CV.Canvas(), CV.Canvas()
+    plain.text("0", 0, 0, "#ffffff", 3)
+    soft.soft("0", 0, 0, 3, "#ffffff")
+    count = lambda cv: sum(1 for p in cv.buf if p)
+    assert count(plain) - count(soft) == 4              # one pixel off each outer corner
+
+
+def test_dither_and_clip():
+    c = CV.Canvas()
+    c.vgrad(0, 3, ["#000000", "#ffffff"])
+    assert sum(1 for x in range(4) if c.buf[0 * 64 + x] == "#ffffff") == 0       # t=0 at the top: none lit
+    assert CV.dz(0, 0, 0.03) is False and CV.dz(0, 0, 0.032) is True          # the first Bayer cell is 0.5/16
+    CV.clipped(c, (10, 10, 12, 12), lambda: c.rect(0, 0, 64, 64, "#ff0000"))
+    assert sum(1 for p in c.buf if p == "#ff0000") == 9 and c.clip is None
+
+
+def test_outdoor_shading_tints_by_the_hour_and_the_weather():
+    day, night, dusk = shading.env(12, "sun"), shading.env(23, "sun"), shading.env(17.9, "sun")
+    assert (day.dk, night.dk) == (0.0, 1.0) and day.warm == 0 and dusk.warm > 0.9
+    assert shading.shade("#ffffff", day) == "#ffffff"
+    assert shading.shade("#ffffff", night) == "#656981"
+    assert shading.env(12, "storm").lamps and not day.lamps and shading.env(12, "rain").wet and shading.env(12, "snow").snow
+    assert shading.shade("#ffffff", shading.env(12, "cloud")) != "#ffffff"
+
+
+def test_rain_and_snow_refuse_a_loop_that_does_not_divide_their_fall():
+    from orcpixels.looks import layers
+    c = CV.Canvas()
+    with pytest.raises(ValueError):
+        layers.rain(c, 0, 19, 63, 63, 0, 10, "#fff", "#fff", loop=7)
+    with pytest.raises(ValueError):
+        layers.snow(c, 0, 17, 63, 63, 0, 10, "#ffffff", loop=7)
+
+
+# ---- the registry
+def test_registry_lists_classic_first_and_each_look_on_its_screen():
+    assert LOOKS.ids("weather") == ["classic", "glass"] and LOOKS.ids("clock") == ["classic", "cat"]
+    assert LOOKS.listing("weather") == [{"id": "classic", "name": "Classic"}, {"id": "glass", "name": "Glass forecast"}]
+    assert LOOKS.listing("clock")[1] == {"id": "cat", "name": "Nap cat clock"}
+    assert LOOKS.get("glass", "weather") is not None and LOOKS.get("glass", "clock") is None
+    assert LOOKS.get("classic", "weather") is None and LOOKS.get("nope", "clock") is None
+    for lk in LOOKS.LOOKS.values():
+        assert lk.screen in ("weather", "clock") and lk.frames >= 1 and lk.frame_ms > 0 and lk.palette
+        assert all(len(c) == 7 and c[0] == "#" for c in lk.palette)
+
+
+def test_a_look_is_drawn_from_its_own_palette_and_the_shared_sky():
+    """No stored pictures: the glass look's panel and ink colours are its palette's."""
+    glass = LOOKS.LOOKS["glass"]
+    im = render_scene(glass, Scene(h=12.5, condition="sunny", t=4, feels=3, phase=0.5), 0)
+    ink = CV.hx(glass.palette[0])
+    assert any(im.getpixel((x, y)) == ink for x in range(64) for y in range(64))
+
+
+def test_a_weather_look_takes_its_sky_at_the_quarter_hour(monkeypatch):
+    """Weather looks redraw every 15 minutes, so the minute inside a slot changes nothing."""
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lat", 999)         # no home: the design's fixed hours
+    r = {"temp_c": 4, "feels_c": -2, "condition": "rain", "name": "X", "high_c": 6, "low_c": 0, "hourly": None}
+    at = lambda h, m: W.render(r, 0, look="glass", now=dt.datetime(2026, 12, 20, h, m)).tobytes()
+    assert at(17, 31) == at(17, 44) and at(17, 44) != at(17, 46)

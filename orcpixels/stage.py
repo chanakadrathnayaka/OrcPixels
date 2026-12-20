@@ -119,7 +119,7 @@ def _no_data(size: tuple[int, int], label: str) -> Image.Image:
 def draw_widget(name: str, size: str, data: dict) -> Image.Image:
     """One widget at one size. `data` carries what the widgets read: now (a datetime in the
     display's zone), epoch (seconds, what the calendar draws), face (clockface.FaceConfig),
-    face_weather, reading (weather) and todos."""
+    face_weather, reading (weather), weather_look (the saved weather look; none draws classic) and todos."""
     wh = SIZES[size]
     if name == "clock":
         from . import clockface as CF
@@ -130,7 +130,9 @@ def draw_widget(name: str, size: str, data: dict) -> Image.Image:
     if name == "weather":
         from . import weather as W
         r = data.get("reading")
-        return W.render(r, 0, size=wh) if r else _no_data(wh, "weather")
+        if not r:
+            return _no_data(wh, "weather")
+        return W.render(r, 0, size=wh, look=data.get("weather_look"), now=data["now"])
     if name == "calendar":
         from . import calendar_screen as C
         return C.render(data["epoch"], size=wh)
@@ -210,7 +212,7 @@ class StageEngine:
         img = compose(scene, data)
         if animated_weather(scene) and data.get("reading"):
             from . import weather as W
-            await self.sign.send_gif(W.render_gif(data["reading"]), img)
+            await self.sign.send_gif(W.render_gif(data["reading"], data.get("weather_look"), data["now"]), img)
         else:
             await self.sign.send_image(img)
         if idx != self.index or self.shown_key is None:
@@ -268,6 +270,7 @@ async def make_gather(app) -> dict:
     """What the widgets read right now, from the engines the other screens already keep fresh
     (their feeds fetch only when due, so calling this every few seconds costs nothing)."""
     from . import todo as T
+    from . import weather as W
     from .sources import livefeeds as LF
     face_eng, wx_eng = app.state.clockface, app.state.weather
     epoch = time.time()
@@ -278,7 +281,7 @@ async def make_gather(app) -> dict:
             log.warning("stage: %s refresh failed: %s", type(feed).__name__, e)
     return {"now": LF.pt(epoch), "epoch": epoch, "face": face_eng.cfg,
             "face_weather": face_eng.feed.value if face_eng.cfg.weather and face_eng.feed.usable else None,
-            "reading": wx_eng.reading(), "todos": T.load()}
+            "reading": wx_eng.reading(), "weather_look": W.load_look(), "todos": T.load()}
 
 
 def install(app, sign, auto, live_engines) -> StageEngine:

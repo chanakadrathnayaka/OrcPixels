@@ -1,0 +1,367 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -123.16,
+     49.33
+    ]
+   },
+   "properties": {
+    "name": {
+     "en": "West Vancouver"
+    },
+    "currentConditions": {
+     "iconCode": {
+      "format": "gif"
+     },
+     "timestamp": {
+      "en": "2026-12-20T21:00:00Z"
+     },
+     "wind": {
+      "speed": {
+       "unitType": {
+        "en": "metric"
+       },
+       "units": {
+        "en": "km/h"
+       },
+       "qaValue": {
+        "en": 100
+       },
+       "value": {
+        "en": "calm"
+       }
+      },
+      "direction": {
+       "qaValue": {
+        "en": 100
+       },
+       "value": {
+        "en": "NNE"
+       }
+      },
+      "bearing": {
+       "units": {
+        "en": "degrees"
+       },
+       "qaValue": {
+        "en": 100
+       },
+       "value": {
+        "en": 25.1
+       }
+      }
+     },
+     "pressure": {
+      "unitType": {
+       "en": "metric"
+      },
+      "units": {
+       "en": "kPa"
+      },
+      "change": {
+       "en": 0.56
+      },
+      "tendency": {
+       "en": "falling"
+      },
+      "value": {
+       "en": 99.8
+      }
+     },
+     "temperature": {
+      "unitType": {
+       "en": "metric"
+      },
+      "units": {
+       "en": "C"
+      },
+      "qaValue": {
+       "en": 100
+      },
+      "value": {
+       "en": 2.7
+      }
+     },
+     "dewpoint": {
+      "unitType": {
+       "en": "metric"
+      },
+      "units": {
+       "en": "C"
+      },
+      "value": {
+       "en": 1.0
+      }
+     },
+     "station": {
+      "code": {
+       "en": "wwa"
+      },
+      "lat": {
+       "en": "49.35N"
+      },
+      "lon": {
+       "en": "123.19W"
+      },
+      "value": {
+       "en": "West Vancouver"
+      }
+     }
+    },
+    "forecastGroup": {
+     "forecasts": [
+      {
+       "period": {
+        "textForecastName": {
+         "en": "Today"
+        },
+        "value": {
+         "en": "Sunday"
+        }
+       },
+       "abbreviatedForecast": {
+        "textSummary": {
+         "en": "Mainly cloudy"
+        },
+        "icon": {
+         "value": 3
+        }
+       },
+       "temperatures": {
+        "temperature": [
+         {
+          "class": {
+           "en": "high"
+          },
+          "value": {
+           "en": 4
+          }
+         }
+        ]
+       }
+      },
+      {
+       "period": {
+        "textForecastName": {
+         "en": "Tonight"
+        },
+        "value": {
+         "en": "Sunday night"
+        }
+       },
+       "abbreviatedForecast": {
+        "textSummary": {
+         "en": "Chance of rain showers or flurries"
+        },
+        "icon": {
+         "value": 37
+        }
+       },
+       "temperatures": {
+        "temperature": [
+         {
+          "class": {
+           "en": "low"
+          },
+          "value": {
+           "en": 0
+          }
+         }
+        ]
+       }
+      },
+      {
+       "period": {
+        "textForecastName": {
+         "en": "Monday"
+        },
+        "value": {
+         "en": "Monday"
+        }
+       },
+       "abbreviatedForecast": {
+        "textSummary": {
+         "en": "Mainly cloudy"
+        },
+        "icon": {
+         "value": 3
+        }
+       },
+       "temperatures": {
+        "temperature": [
+         {
+          "class": {
+           "en": "high"
+          },
+          "value": {
+           "en": 3
+          }
+         }
+        ]
+       }
+      },
+      {
+       "period": {
+        "textForecastName": {
+         "en": "Monday night"
+        },
+        "value": {
+         "en": "Monday night"
+        }
+       },
+       "abbreviatedForecast": {
+        "textSummary": {
+         "en": "Clear"
+        },
+        "icon": {
+         "value": 30
+        }
+       },
+       "temperatures": {
+        "temperature": [
+         {
+          "class": {
+           "en": "low"
+          },
+          "value": {
+           "en": -3
+          }
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "hourlyForecastGroup": {
+     "hourlyForecasts": [
+      {
+       "condition": {
+        "en": "Mainly cloudy"
+       },
+       "timestamp": "2026-12-20T22:00:00Z",
+       "iconCode": {
+        "value": 3
+       },
+       "temperature": {
+        "value": {
+         "en": 4
+        }
+       }
+      },
+      {
+       "condition": {
+        "en": "Mainly cloudy"
+       },
+       "timestamp": "2026-12-20T23:00:00Z",
+       "iconCode": {
+        "value": 3
+       },
+       "temperature": {
+        "value": {
+         "en": 4
+        }
+       }
+      },
+      {
+       "condition": {
+        "en": "Mainly cloudy"
+       },
+       "timestamp": "2026-12-21T00:00:00Z",
+       "iconCode": {
+        "value": 33
+       },
+       "temperature": {
+        "value": {
+         "en": 4
+        }
+       }
+      },
+      {
+       "condition": {
+        "en": "Chance of rain showers or flurries"
+       },
+       "timestamp": "2026-12-21T01:00:00Z",
+       "iconCode": {
+        "value": 37
+       },
+       "temperature": {
+        "value": {
+         "en": 3
+        }
+       }
+      },
+      {
+       "condition": {
+        "en": "Chance of rain showers or flurries"
+       },
+       "timestamp": "2026-12-21T02:00:00Z",
+       "iconCode": {
+        "value": 37
+       },
+       "temperature": {
+        "value": {
+         "en": 3
+        }
+       }
+      },
+      {
+       "condition": {
+        "en": "Chance of rain showers or flurries"
+       },
+       "timestamp": "2026-12-21T03:00:00Z",
+       "iconCode": {
+        "value": 37
+       },
+       "temperature": {
+        "value": {
+         "en": 2
+        }
+       }
+      },
+      {
+       "condition": {
+        "en": "Chance of rain showers or flurries"
+       },
+       "timestamp": "2026-12-21T04:00:00Z",
+       "iconCode": {
+        "value": 37
+       },
+       "temperature": {
+        "value": {
+         "en": 2
+        }
+       }
+      },
+      {
+       "condition": {
+        "en": "Chance of rain showers or flurries"
+       },
+       "timestamp": "2026-12-21T05:00:00Z",
+       "iconCode": {
+        "value": 37
+       },
+       "temperature": {
+        "value": {
+         "en": 2
+        }
+       }
+      }
+     ]
+    },
+    "riseSet": {
+     "sunrise": {
+      "en": "2026-12-20T16:05:00Z"
+     },
+     "sunset": {
+      "en": "2026-12-21T00:16:00Z"
+     }
+    }
+   }
+  }
+ ]
+}

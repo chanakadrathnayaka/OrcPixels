@@ -306,3 +306,46 @@ def test_start_can_begin_at_a_chosen_scene_and_rejects_one_that_is_not_saved():
     index, sent = asyncio.run(go())
     assert index == 2
     assert sent == ST.compose(ST.load().scenes[2], rig.d).tobytes()
+
+
+# ---- looks (ORCP-61): a 64x64 weather slot draws the saved look, smaller slots do not
+
+def test_a_full_weather_slot_draws_the_saved_look_and_smaller_slots_do_not():
+    from orcpixels import weather as W
+    d = data()
+    plain = ST.draw_widget("weather", "full", d)
+    looked = ST.draw_widget("weather", "full", {**d, "weather_look": "glass"})
+    assert looked.tobytes() == W.render(d["reading"], 0, look="glass", now=d["now"]).tobytes()
+    assert looked.tobytes() != plain.tobytes()
+    for size in ("small", "wide", "tall"):
+        assert ST.draw_widget("weather", size, {**d, "weather_look": "glass"}).tobytes() \
+            == ST.draw_widget("weather", size, d).tobytes()
+
+
+def test_the_stage_gathers_the_saved_weather_look(app, tmp_path, monkeypatch):
+    from orcpixels import settings as SET
+    from orcpixels import weather as W
+    monkeypatch.setattr(SET, "PATH", tmp_path / "settings.json")
+    for eng in (app.state.weather, app.state.clockface):
+        monkeypatch.setattr(type(eng.feed), "refresh", lambda self: asyncio.sleep(0))
+    assert asyncio.run(ST.make_gather(app))["weather_look"] == "classic"
+    W.save_look("glass")
+    assert asyncio.run(ST.make_gather(app))["weather_look"] == "glass"
+
+
+def test_a_full_weather_scene_sends_the_looks_loop_and_redraws_when_the_look_changes():
+    from orcpixels import weather as W
+    rig = Rig([ST.Scene(layout="full", widgets=["weather"])], dwell=600)
+    gifs = []
+    orig = rig.sign.send_gif
+
+    async def keep(gif, first):
+        gifs.append(gif)
+        await orig(gif, first)
+    rig.sign.send_gif = keep
+    rig.d = {**data(), "weather_look": "glass"}
+    rig.start()
+    assert gifs[0] == W.render_gif(rig.d["reading"], "glass", rig.d["now"])
+    rig.d = {**rig.d, "weather_look": "classic"}
+    rig.run(rig.eng.step())
+    assert len(gifs) == 2 and gifs[1] == W.render_gif(rig.d["reading"])

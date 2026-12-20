@@ -10,17 +10,23 @@ humidex; two fallbacks cover that, see parse().
 from __future__ import annotations
 
 import asyncio
+import datetime as dt
 import io
 import logging
 import math
+import time
 from typing import Optional
 
 from PIL import Image, ImageDraw
+from pydantic import BaseModel
 
+from . import looks as LOOKS
 from . import place as PLACE
+from . import settings as S
 from .live64 import U
 from .livedata_screens import big_w
 from .render import encode_gif
+from .looks import scene as LOOK_SCENE
 from .sources import livefeeds as LF
 from .tinyfont import draw_text, draw_text_scaled, fit_text, text_width
 from .widget_sizes import FULL, normalise
@@ -112,11 +118,53 @@ def _val(node) -> Optional[float]:
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+def _stamp(node) -> Optional[dt.datetime]:
+    v = _en(node)
+    try:
+        return dt.datetime.fromisoformat(v.replace("Z", "+00:00")) if isinstance(v, str) else None
+    except ValueError:
+        return None
+
+
+def _high_low(p: dict) -> tuple[Optional[int], Optional[int]]:
+    """Today's high and tonight's low: the first high and the first low among the forecast's first
+    three periods (an evening page has no "Today", so its high is tomorrow's)."""
+    high = low = None
+    for fc in ((p.get("forecastGroup") or {}).get("forecasts") or [])[:3]:
+        for t in (fc.get("temperatures") or {}).get("temperature") or []:
+            v, cls = _val(t), _en(t.get("class")) if isinstance(t, dict) else None
+            if v is None:
+                continue
+            if cls == "high" and high is None:
+                high = round(v)
+            elif cls == "low" and low is None:
+                low = round(v)
+    return high, low
+
+
+def _next_hours(p: dict, at: Optional[dt.datetime], n: int = 4) -> Optional[list[dict]]:
+    """The next `n` hourly forecasts as {temp_c, condition} (a missing temperature or condition is
+    None), or None when the page has fewer than `n` hours after the current reading."""
+    rows = (p.get("hourlyForecastGroup") or {}).get("hourlyForecasts") or []
+    if at is not None:
+        rows = [h for h in rows if (_stamp(h.get("timestamp")) or at) > at]
+    out = []
+    for h in rows[:n]:
+        temp = _val(h.get("temperature"))
+        text = _en(h.get("condition")) or ""
+        icon = _val(h.get("iconCode"))
+        out.append({"temp_c": None if temp is None else round(temp),
+                    "condition": classify(text, icon) if text or icon is not None else None})
+    return out if len(out) == n else None
+
+
 def parse(feature: dict) -> dict:
     """The reading the screen needs from one city-page feature.
 
     Fallbacks: feels like is the wind chill, else the humidex, else the temperature itself;
-    a blank condition (and a missing temperature) is taken from the first hourly forecast."""
+    a blank condition (and a missing temperature) is taken from the first hourly forecast.
+    The looks also read high_c and low_c (today's high, tonight's low) and hourly (the next four
+    hours); each is None when the page does not have it."""
     p = feature["properties"]
     cc = p.get("currentConditions") or {}
     hourly = ((p.get("hourlyForecastGroup") or {}).get("hourlyForecasts") or [{}])[0]
@@ -134,8 +182,10 @@ def parse(feature: dict) -> dict:
     icon = _val(cc.get("iconCode"))
     if not text and icon is None:
         icon = _val(hourly.get("iconCode"))
+    high, low = _high_low(p)
     return {"temp_c": round(temp), "feels_c": round(feels), "condition": classify(text, icon),
-            "text": text, "name": _en(p.get("name")) or "", "at": _en(cc.get("timestamp"))}
+            "text": text, "name": _en(p.get("name")) or "", "at": _en(cc.get("timestamp")),
+            "high_c": high, "low_c": low, "hourly": _next_hours(p, _stamp(cc.get("timestamp")))}
 
 
 def nearest(features: list[dict], lat: float, lon: float) -> dict:
@@ -314,12 +364,44 @@ def _render_sized(reading: dict, w: int, h: int) -> Image.Image:
     return img
 
 
-def render(reading: dict, frame: int = 0, size=FULL) -> Image.Image:
+SETTING = "weather"      # saved as {"weather": {"look": <id>}}; no setting means classic
+
+
+class LookBody(BaseModel):
+    look: str
+
+
+def load_look() -> str:
+    """The saved look for the weather screen; "classic" when none is saved or it is no longer one."""
+    saved = S.load().get(SETTING)
+    look = saved.get("look") if isinstance(saved, dict) else None
+    return look if look in LOOKS.ids("weather") else LOOKS.CLASSIC
+
+
+def save_look(look: str) -> None:
+    saved = S.load().get(SETTING)
+    S.save({SETTING: {**(saved if isinstance(saved, dict) else {}), "look": look}})
+
+
+def _look_frames(reading: dict, look: Optional[str], now) -> Optional[tuple]:
+    """(look, scene) when `look` names a weather look, else None (classic)."""
+    lk = LOOKS.get(look, "weather") if look else None
+    if lk is None:
+        return None
+    return lk, LOOK_SCENE.for_reading(reading, now or LF.pt(time.time()))
+
+
+def render(reading: dict, frame: int = 0, size=FULL, look: Optional[str] = None, now=None) -> Image.Image:
     """One frame, 64x64 unless `size` names another widget size (those are still pictures, so
-    `frame` only moves the full-size one)."""
+    `frame` only moves the full-size one). `look` (a weather look id from looks.ids) draws that look
+    at 64x64 in place of the classic drawing, its sky for local time `now` (default: now); None,
+    "classic" and every other size draw as they always did."""
     w, h = normalise(size)
     if (w, h) != FULL:
         return _render_sized(reading, w, h)
+    lf = _look_frames(reading, look, now)
+    if lf is not None:
+        return LOOKS.render_scene(lf[0], lf[1], frame)
     img = Image.new("RGB", SIZE, (0, 0, 0))
     d = ImageDraw.Draw(img)
     f = frame % FRAMES
@@ -338,29 +420,55 @@ def render(reading: dict, frame: int = 0, size=FULL) -> Image.Image:
     return img
 
 
-def render_gif(reading: dict) -> bytes:
-    return encode_gif([render(reading, i) for i in range(FRAMES)], FRAME_MS)
+def loop_of(reading: dict, look: Optional[str] = None, now=None) -> tuple[list[Image.Image], int]:
+    """Every frame of the loop and its frame time (ms): the look's, else the classic loop."""
+    lf = _look_frames(reading, look, now)
+    if lf is None:
+        return [render(reading, i) for i in range(FRAMES)], FRAME_MS
+    lk, scene = lf
+    return [LOOKS.render_scene(lk, scene, i) for i in range(lk.frames)], lk.frame_ms
 
 
-def preview_png(reading: dict, scale: int = 4, frame: int = 0) -> bytes:
-    img = render(reading, frame).resize((64 * scale, 64 * scale), Image.Resampling.NEAREST)
+def render_gif(reading: dict, look: Optional[str] = None, now=None) -> bytes:
+    frames, ms = loop_of(reading, look, now)
+    return encode_gif(frames, ms)
+
+
+def _scaled(img: Image.Image, scale: int) -> Image.Image:
+    return img.resize((64 * scale, 64 * scale), Image.Resampling.NEAREST)
+
+
+def preview_png(reading: dict, scale: int = 4, frame: int = 0, look: Optional[str] = None, now=None) -> bytes:
     buf = io.BytesIO()
-    img.save(buf, format="PNG")
+    _scaled(render(reading, frame, look=look, now=now), scale).save(buf, format="PNG")
     return buf.getvalue()
 
 
-def preview_gif(reading: dict, scale: int = 4) -> bytes:
-    frames = [render(reading, i).resize((64 * scale, 64 * scale), Image.Resampling.NEAREST) for i in range(FRAMES)]
-    return encode_gif(frames, FRAME_MS)
+def preview_gif(reading: dict, scale: int = 4, look: Optional[str] = None, now=None) -> bytes:
+    frames, ms = loop_of(reading, look, now)
+    return encode_gif([_scaled(f, scale) for f in frames], ms)
 
 
 # ------------------------------------------------------------------ on the sign
-class WeatherEngine:
-    """Keeps the weather animation on the sign and swaps it when the reading changes. It stands
-    down when anything else takes the sign (the weather's resume_hint is replaced by every
-    other send)."""
+def shown_key(reading: dict, look: str, now) -> tuple:
+    """What the picture on the sign depends on. Classic redraws when the reading's four shown
+    values change; a look also depends on the high, low and hours ahead and on the sky, which it
+    takes at the quarter hour, so it redraws when that slot changes (never every minute: each send
+    is a Bluetooth transfer)."""
+    base = (reading["condition"], reading["temp_c"], reading["feels_c"], reading["name"])
+    if look == LOOKS.CLASSIC:
+        return base
+    slot = LOOK_SCENE.slot_start(now)
+    return base + (look, reading.get("high_c"), reading.get("low_c"), repr(reading.get("hourly")), slot)
 
-    def __init__(self, sign, auto, live_engines, feed=None):
+
+class WeatherEngine:
+    """Keeps the weather animation on the sign and swaps it when the reading changes (or, for a
+    look, when its quarter-hour sky or the saved look changes). It stands down when anything else
+    takes the sign (the weather's resume_hint is replaced by every other send)."""
+
+    def __init__(self, sign, auto, live_engines, feed=None, clock=time.time):
+        self.clock = clock
         self.sign, self.auto, self.live_engines = sign, auto, live_engines
         self.feed = feed or EcNow()
         self.task: Optional[asyncio.Task] = None
@@ -404,16 +512,37 @@ class WeatherEngine:
         r = self.reading()
         if r is None:
             raise ValueError("no weather reading")
-        await self.sign.send_gif(render_gif(r), render(r))
+        look, now = load_look(), LF.pt(self.clock())
+        await self.sign.send_gif(render_gif(r, look, now), render(r, look=look, now=now))
         self.hint = {"kind": "weather", "name": r["condition"]}
         self.sign.resume_hint = self.hint
         self.sign.set_showing("weather", f"{r['name']} {r['temp_c']}C {r['condition']}")
-        self.shown = (r["condition"], r["temp_c"], r["feels_c"], r["name"])
+        self.shown = shown_key(r, look, now)
         self.resend = False
 
     def taken_over(self) -> bool:
         return (self.sign.resume_hint is not self.hint or self.auto.enabled
                 or any(x.enabled for x in self.live_engines()))
+
+    def stale(self, reading: dict) -> bool:
+        """True when what the sign shows is not what this reading and the saved look would draw now."""
+        return shown_key(reading, load_look(), LF.pt(self.clock())) != self.shown
+
+    async def set_look(self, look: str) -> None:
+        """Save the look and, if the weather is on the sign, draw it there now. A failed send keeps
+        the saved look and is retried by the loop."""
+        save_look(look)
+        if not self.running:
+            return
+        if not self.sign.connected:
+            self.resend = True
+            return
+        try:
+            await self._show()
+            self.error = None
+        except Exception as e:  # noqa: BLE001
+            self.error = f"{type(e).__name__}: {e}"[:200]
+            self.resend = True
 
     async def _loop(self) -> None:
         while True:
@@ -425,8 +554,7 @@ class WeatherEngine:
             r = self.reading()
             if r is None:
                 continue
-            changed = (r["condition"], r["temp_c"], r["feels_c"], r["name"]) != self.shown
-            if not (changed or self.resend):
+            if not (self.stale(r) or self.resend):
                 continue
             if not self.sign.connected:
                 self.resend = True          # redraw as soon as the link is back
@@ -452,7 +580,11 @@ def install(app, sign, auto, live_engines) -> WeatherEngine:
     def state() -> dict:
         return {"reading": eng.reading(), "running": eng.running, "error": eng.error or eng.feed.error,
                 "location_set": PLACE.home() is not None, "source": eng.feed.source,
-                "conditions": list(CONDITIONS)}
+                "conditions": list(CONDITIONS), "looks": LOOKS.listing("weather"), "look": load_look()}
+
+    def check_look(look: Optional[str]) -> None:
+        if look is not None and look not in LOOKS.ids("weather"):
+            raise HTTPException(422, f"look must be one of {', '.join(LOOKS.ids('weather'))}")
 
     @app.get("/api/weather")
     async def get_weather():
@@ -477,24 +609,45 @@ def install(app, sign, auto, live_engines) -> WeatherEngine:
                 raise HTTPException(502, f"could not send the weather: {type(e).__name__}: {e}")
         return state()
 
+    @app.post("/api/weather/look")
+    async def set_look(body: LookBody):
+        """Save the look the weather screen draws, and redraw the sign now if it is showing."""
+        check_look(body.look)
+        await eng.set_look(body.look)
+        return state()
+
     @app.post("/api/weather/stop")
     async def stop_weather():
         await eng.stop()
         return state()
 
-    @app.get("/api/weather/preview.gif")
-    async def preview(condition: Optional[str] = None, scale: int = Query(4, ge=1, le=8)):
-        """The looping picture for the live reading. `condition` swaps in a sample look
-        (any of CONDITIONS) with the live numbers, so each animation can be seen
-        whatever the sky is doing."""
+    async def preview_reading(condition: Optional[str]) -> dict:
         if condition is not None and condition not in CONDITIONS:
             raise HTTPException(422, f"condition must be one of {', '.join(CONDITIONS)}")
         await eng.feed.refresh()
         r = eng.reading()
         if r is None:
             raise HTTPException(409, eng.feed.error or "no weather reading yet")
-        if condition:
-            r = {**r, "condition": condition}
-        return Response(preview_gif(r, scale), media_type="image/gif", headers={"Cache-Control": "no-store"})
+        return {**r, "condition": condition} if condition else r
+
+    @app.get("/api/weather/preview.gif")
+    async def preview(condition: Optional[str] = None, look: Optional[str] = None,
+                      scale: int = Query(4, ge=1, le=8)):
+        """The looping picture for the live reading. `condition` swaps in a sample sky (any of
+        CONDITIONS) with the live numbers, so each animation can be seen whatever the sky is
+        doing; `look` picks a look (default: the saved one; "classic" is the original drawing)."""
+        check_look(look)
+        r = await preview_reading(condition)
+        return Response(preview_gif(r, scale, load_look() if look is None else look), media_type="image/gif",
+                        headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/weather/preview.png")
+    async def preview_still(condition: Optional[str] = None, look: Optional[str] = None,
+                            scale: int = Query(4, ge=1, le=8), frame: int = Query(0, ge=0)):
+        """One frame of the same picture, for the look pickers' thumbnails."""
+        check_look(look)
+        r = await preview_reading(condition)
+        return Response(preview_png(r, scale, frame, load_look() if look is None else look),
+                        media_type="image/png", headers={"Cache-Control": "no-store"})
 
     return eng

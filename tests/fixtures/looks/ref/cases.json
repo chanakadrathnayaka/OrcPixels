@@ -1,0 +1,299 @@
+[
+ {
+  "id": "glass-sunny-noon",
+  "look": "glass",
+  "condition": "sunny",
+  "h": 12.5,
+  "phase": 0.62,
+  "t": 9,
+  "feels": 7,
+  "high": 12,
+  "low": 5,
+  "hourly": [
+   [
+    10,
+    "sun"
+   ],
+   [
+    9,
+    "sun"
+   ],
+   [
+    8,
+    "cloud"
+   ],
+   [
+    7,
+    "cloud"
+   ]
+  ]
+ },
+ {
+  "id": "glass-clear-evening",
+  "look": "glass",
+  "condition": "sunny",
+  "h": 17.75,
+  "phase": 0.62,
+  "t": 3,
+  "feels": 1,
+  "high": 6,
+  "low": -1,
+  "hourly": [
+   [
+    4,
+    "sun"
+   ],
+   [
+    3,
+    "sun"
+   ],
+   [
+    2,
+    "cloud"
+   ],
+   [
+    1,
+    "cloud"
+   ]
+  ]
+ },
+ {
+  "id": "glass-clear-night",
+  "look": "glass",
+  "condition": "clear night",
+  "h": 21,
+  "phase": 0.62,
+  "t": -4,
+  "feels": -6,
+  "high": -1,
+  "low": -8,
+  "hourly": [
+   [
+    -3,
+    "sun"
+   ],
+   [
+    -4,
+    "sun"
+   ],
+   [
+    -5,
+    "cloud"
+   ],
+   [
+    -6,
+    "cloud"
+   ]
+  ]
+ },
+ {
+  "id": "glass-partly-morning",
+  "look": "glass",
+  "condition": "partly cloudy",
+  "h": 8.25,
+  "phase": 0.62,
+  "t": 12,
+  "feels": 10,
+  "high": 15,
+  "low": 8,
+  "hourly": [
+   [
+    13,
+    "cloud"
+   ],
+   [
+    12,
+    "rain"
+   ],
+   [
+    11,
+    "cloud"
+   ],
+   [
+    10,
+    "sun"
+   ]
+  ]
+ },
+ {
+  "id": "glass-partly-night",
+  "look": "glass",
+  "condition": "partly cloudy",
+  "h": 23,
+  "phase": 0.62,
+  "t": 1,
+  "feels": -1,
+  "high": 4,
+  "low": -3,
+  "hourly": [
+   [
+    2,
+    "cloud"
+   ],
+   [
+    1,
+    "rain"
+   ],
+   [
+    0,
+    "cloud"
+   ],
+   [
+    -1,
+    "sun"
+   ]
+  ]
+ },
+ {
+  "id": "glass-cloudy-noon",
+  "look": "glass",
+  "condition": "cloudy",
+  "h": 14,
+  "phase": 0.62,
+  "t": 7,
+  "feels": 5,
+  "high": 10,
+  "low": 3,
+  "hourly": [
+   [
+    8,
+    "cloud"
+   ],
+   [
+    7,
+    "rain"
+   ],
+   [
+    6,
+    "cloud"
+   ],
+   [
+    5,
+    "sun"
+   ]
+  ]
+ },
+ {
+  "id": "glass-rain-dusk",
+  "look": "glass",
+  "condition": "rain",
+  "h": 17.75,
+  "phase": 0.62,
+  "t": 9,
+  "feels": 7,
+  "high": 12,
+  "low": 5,
+  "hourly": [
+   [
+    10,
+    "rain"
+   ],
+   [
+    9,
+    "rain"
+   ],
+   [
+    8,
+    "cloud"
+   ],
+   [
+    7,
+    "cloud"
+   ]
+  ]
+ },
+ {
+  "id": "glass-snow-night",
+  "look": "glass",
+  "condition": "snow",
+  "h": 22.18,
+  "phase": 0.62,
+  "t": -3,
+  "feels": -5,
+  "high": 0,
+  "low": -7,
+  "hourly": [
+   [
+    -2,
+    "snow"
+   ],
+   [
+    -3,
+    "snow"
+   ],
+   [
+    -4,
+    "cloud"
+   ],
+   [
+    -5,
+    "snow"
+   ]
+  ]
+ },
+ {
+  "id": "glass-storm-day",
+  "look": "glass",
+  "condition": "thunderstorm",
+  "h": 13,
+  "phase": 0.62,
+  "t": 24,
+  "feels": 22,
+  "high": 27,
+  "low": 20,
+  "hourly": [
+   [
+    25,
+    "storm"
+   ],
+   [
+    24,
+    "rain"
+   ],
+   [
+    23,
+    "rain"
+   ],
+   [
+    22,
+    "cloud"
+   ]
+  ]
+ },
+ {
+  "id": "cat-clear-morning",
+  "look": "cat",
+  "condition": "sunny",
+  "h": 8.25,
+  "phase": 0.62,
+  "h24": false,
+  "date": "SUN 20 DEC"
+ },
+ {
+  "id": "cat-partly-noon",
+  "look": "cat",
+  "condition": "partly cloudy",
+  "h": 13,
+  "phase": 0.62,
+  "h24": false,
+  "date": "SUN 20 DEC"
+ },
+ {
+  "id": "cat-clear-night-24h",
+  "look": "cat",
+  "condition": "clear night",
+  "h": 22.5,
+  "phase": 0.62,
+  "h24": true,
+  "date": "SUN 20 DEC"
+ },
+ {
+  "id": "cat-cloudy-dusk",
+  "look": "cat",
+  "condition": "cloudy",
+  "h": 17.75,
+  "phase": 0.62,
+  "h24": true,
+  "date": "SUN 20 DEC"
+ }
+]

@@ -19,7 +19,9 @@ from PIL import Image, ImageDraw
 from pydantic import BaseModel, field_validator, model_validator
 
 from . import livedata_screens as SC
+from . import looks as LOOKS
 from . import settings as S
+from .looks import scene as LOOK_SCENE
 from .live64 import U, U2, u2w
 from .livedata_screens import big_w, dimc
 from .sources import livefeeds as LF
@@ -51,6 +53,17 @@ class FaceConfig(BaseModel):
     weather: bool = False
     background: Literal["black", "night", "gradient", "grid", "rain", "dusk"] = "black"
     layout: Literal["classic", "stacked", "bigdate", "numerals", "split"] = "classic"
+    # A look (looks.ids("clock")) draws the whole 64x64 face in place of the layout, background,
+    # frame shape and colours; the 24-hour, date and weather choices still apply. Faces saved
+    # before looks existed have no look and load as classic.
+    look: str = LOOKS.CLASSIC
+
+    @field_validator("look")
+    @classmethod
+    def _look(cls, v: str) -> str:
+        if v not in LOOKS.ids("clock"):
+            raise ValueError(f"look must be one of {', '.join(LOOKS.ids('clock'))}")
+        return v
 
     @field_validator("color", "accent")
     @classmethod
@@ -84,6 +97,21 @@ def weather_text(v: Optional[dict], width: int = 60) -> Optional[str]:
     cond = SC.SHORT[SC.cond_of(v.get("desc", ""), v.get("night"))]
     s = f"{v['temp_f']}\u00b0 {cond}"
     return fit_text(s, width)
+
+
+# The Weather now feed's conditions (livedata_screens.cond_of) as the weather screen names them.
+_FEED_CONDITIONS = {"clear": "sunny", "pcloudy": "partly cloudy", "cloudy": "cloudy", "fog": "fog", "smoke": "fog",
+                    "rain": "rain", "snow": "snow", "storm": "thunderstorm"}
+
+
+def _render_look(cfg: FaceConfig, now, weather: Optional[dict]) -> Image.Image:
+    """The face drawn by a look: a still picture of the minute. The weather, when asked for and
+    known, only tints the sky."""
+    condition = "sunny"
+    if cfg.weather and weather:
+        condition = _FEED_CONDITIONS.get(SC.cond_of(weather.get("desc", ""), weather.get("night")), "sunny")
+    scene = LOOK_SCENE.for_clock(now, condition, cfg.format_24, cfg.show_date)
+    return LOOKS.render_scene(LOOKS.get(cfg.look, "clock"), scene, 0)
 
 
 def _frame(d: ImageDraw.ImageDraw, shape: str, col) -> None:
@@ -366,6 +394,8 @@ def render(cfg: FaceConfig, now, weather: Optional[dict] = None, size=FULL) -> I
     w, h = normalise(size)
     if (w, h) != FULL:
         return _render_sized(cfg, now, weather, w, h)
+    if cfg.look != LOOKS.CLASSIC:
+        return _render_look(cfg, now, weather)
     img = Image.new("RGB", SIZE)
     col, accent = rgb(cfg.color), rgb(cfg.accent)
     wx = weather_text(weather) if cfg.weather else None
@@ -522,12 +552,13 @@ def install(app, sign, auto, live_engines) -> FaceEngine:
     async def preview(kind: str = "digital", color: str = "#FFECBE", accent: str = "#FFA814",
                       shape: str = "plain", marks: str = "hours", format_24: bool = True,
                       show_date: bool = True, weather: bool = False,
-                      background: str = "black", layout: str = "classic", scale: int = Query(4, ge=1, le=8)):
+                      background: str = "black", layout: str = "classic", look: str = LOOKS.CLASSIC,
+                      scale: int = Query(4, ge=1, le=8)):
         try:
             cfg = FaceConfig(kind=kind, color=color if color.startswith("#") else "#" + color,
                              accent=accent if accent.startswith("#") else "#" + accent, shape=shape,
                              marks=marks, format_24=format_24, show_date=show_date, weather=weather,
-                             background=background, layout=layout)
+                             background=background, layout=layout, look=look)
         except ValueError as e:
             raise HTTPException(422, str(e))
         if cfg.weather:
