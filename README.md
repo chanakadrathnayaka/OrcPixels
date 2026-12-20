@@ -48,9 +48,9 @@ your config, and are safe to re-run.
 3. Close the iPixel phone app (a sign takes one BLE connection), power the sign on, then
    **Scan for displays** in Settings, pick your sign and give its size. Signs are
    only ever connected by the address you saved, never "whatever LED_BLE_* is nearby".
-4. Optional, in **Settings**: home latitude / longitude, a short place
-   tag, time zone, and the stations you want (NWS station, tide station, USGS river gauge,
-   GitHub user, RSS URLs, X handle and token, OrcSDR URL / serial port for FT8).
+4. Optional, in **Settings**: home latitude / longitude, a short place tag and time zone (weather
+   and local screens use them), and the OrcSDR URL / serial port for FT8. Other station and feed
+   settings are still read from `config/settings.json`.
    Screens whose source isn't set stay on a "not configured" screen. The FT8 screens find
    a USB-connected OrcSDR by themselves when no serial port is set (they ask each Espressif
    USB serial port `FT8 STATUS`); if none answers they show **SET ORCSDR PORT**, and a port
