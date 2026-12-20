@@ -1,5 +1,6 @@
 import { Dash } from "../api";
 import { Icon } from "../icons";
+import { Calendar } from "./Calendar";
 import { ClockTodo } from "./ClockTodo";
 import { Todo } from "./Todo";
 import { TextStyle } from "./TextStyle";
@@ -10,18 +11,19 @@ export const MENU_PAGES = [
   { id: "clock", title: "Clock", icon: "clock", blurb: "The device clock" },
   { id: "todo", title: "To-do", icon: "list", blurb: "Tasks on the sign" },
   { id: "weather", title: "Weather", icon: "cloud", blurb: "Environment Canada" },
+  { id: "calendar", title: "Calendar", icon: "calendar", blurb: "Month and next events" },
 ] as const;
 export type MenuPage = (typeof MENU_PAGES)[number]["id"];
 
 const LATER = [
   { title: "Animations", icon: "layers", note: "Later, until new art exists" },
   { title: "Images", icon: "grid", note: "Later, until new art exists" },
-  { title: "Calendar", icon: "calendar", note: "Version 2" },
   { title: "Studio", icon: "studio", note: "Rotation and widgets · version 3" },
 ];
 
 export function Menu({ page, dash, supported }: { page: MenuPage | null; dash: Dash | null; supported: boolean }) {
   if (page === "text") return <TextStyle supported={supported} />;
+  if (page === "calendar") return <Calendar supported={supported} />;
   if (page === "weather") return <Weather supported={supported} />;
   if (page === "clock") return <ClockTodo supported={supported} />;
   if (page === "todo") return <section class="grid"><Todo supported={supported} /></section>;

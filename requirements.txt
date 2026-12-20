@@ -5,3 +5,4 @@ uvicorn>=0.29
 python-multipart>=0.0.9
 pyserial>=3.5  # FT8 Live Data screens: OrcSDR USB serial (HTTP needs no extra)
 pytest>=8  # tests
+tzdata>=2024.1  # time zones for calendar events on Windows (no system zone database)

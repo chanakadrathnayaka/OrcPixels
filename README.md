@@ -4,7 +4,7 @@ A local studio and live-data driver for **iPixel Color** Bluetooth LED signs (th
 `LED_BLE_*` panels: 64x16 flexible strips, 64x64 matrices and friends).
 
 * Web UI on your own machine (no cloud, no account), for 64x64 displays: Home (what is
-  showing, text, weather, Live, OrcSDR), a Menu (styled text, clock, to-do),
+  showing, text, weather, Live, OrcSDR), a Menu (styled text, clock, weather, calendar, to-do),
   and Settings, with power, brightness
   and connection always at the top.
 * **Several signs at once**: each display has its own size, rotation, settings and playlists.
