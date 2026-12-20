@@ -51,3 +51,28 @@ def draw_text(img: Image.Image, x: int, y: int, text: str, color) -> int:
                         px[xx, yy] = color
         x += _NARROW.get(ch, ADVANCE)
     return x
+
+
+def draw_text_scaled(img: Image.Image, x: int, y: int, text: str, color, scale: int = 2) -> int:
+    """Draw text with every font pixel `scale` px square; returns x after the last glyph."""
+    if scale == 1:
+        return draw_text(img, x, y, text, color)
+    w = text_width(text)
+    if w == 0:
+        return x
+    mask = Image.new("L", (w, GLYPH_H), 0)
+    draw_text(mask, 0, 0, text, 255)
+    mask = mask.resize((w * scale, GLYPH_H * scale), Image.Resampling.NEAREST)
+    img.paste(color, (x, y), mask)
+    return x + w * scale
+
+
+def scaled_width(text: str, scale: int) -> int:
+    return text_width(text) * scale
+
+
+def fit_text(text: str, width: int, scale: int = 1) -> str:
+    """Longest start of `text` that is at most `width` px wide at `scale`."""
+    while text and text_width(text) * scale > width:
+        text = text[:-1]
+    return text.rstrip()

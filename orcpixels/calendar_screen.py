@@ -30,6 +30,7 @@ from . import place as PLACE
 from . import settings as S
 from .sources import livefeeds as LF
 from .tinyfont import draw_text, text_width
+from .widget_sizes import FULL, normalise
 
 log = logging.getLogger("orcpixels.calendar")
 
@@ -492,12 +493,19 @@ def _clock(ts: float) -> str:
     return f"{h}{m}{'A' if d.hour < 12 else 'P'}"
 
 
-def event_line(e: dict, today: dt.date) -> str:
-    """'19 3P TITLE' (day of the month, start time, title); other months say '1/5'; all-day has no time."""
+def event_parts(e: dict, today: dt.date) -> tuple[str, str]:
+    """('19 3P', 'TITLE'): day of the month and start time, then the title; other months say '1/5'
+    and all-day events have no time."""
     first = max(dt.date.fromisoformat(e["d0"]), today)       # an event already running counts from today
     day = f"{first.day}" if (first.year, first.month) == (today.year, today.month) else f"{first.month}/{first.day}"
-    when = "" if e["allday"] or dt.date.fromisoformat(e["d0"]) < today else _clock(e["start"]) + " "
-    return f"{day} {when}{clean(e['title']) or 'EVENT'}"
+    when = "" if e["allday"] or dt.date.fromisoformat(e["d0"]) < today else " " + _clock(e["start"])
+    return day + when, clean(e["title"]) or "EVENT"
+
+
+def event_line(e: dict, today: dt.date) -> str:
+    """'19 3P TITLE' (day of the month, start time, title); other months say '1/5'; all-day has no time."""
+    head, title = event_parts(e, today)
+    return f"{head} {title}"
 
 
 def event_days(events: list[dict], year: int, month: int) -> set[int]:
@@ -512,9 +520,72 @@ def event_days(events: list[dict], year: int, month: int) -> set[int]:
     return days
 
 
-def render(events: list[dict], now: float) -> Image.Image:
+PITCH_X = 4                  # the 32-px month grid: a 3-px block per day, one pixel between
+
+
+def _mini_grid(img: Image.Image, today: dt.date, marked: set[int], x0: int, y0: int, pitch_y: int) -> None:
+    """The month as small blocks (no digits fit 32 px): today orange, days with events blue."""
+    px = img.load()
+    first_col = (dt.date(today.year, today.month, 1).weekday() + 1) % 7
+    for day in range(1, _cal.monthrange(today.year, today.month)[1] + 1):
+        row, col = divmod(first_col + day - 1, 7)
+        colour = TODAY if day == today.day else MARK if day in marked else DAY_OFF if col in (0, 6) else DAY
+        for dx in range(3):
+            for dy in range(pitch_y - 1):
+                px[x0 + col * PITCH_X + dx, y0 + row * pitch_y + dy] = colour
+
+
+def _weekday_row(img: Image.Image, x0: int, y: int) -> None:
+    for c, ch in enumerate("SMTWTFS"):
+        draw_text(img, x0 + c * PITCH_X, y, ch, WDAY)
+
+
+def _event_pair(img: Image.Image, e: dict, today: dt.date, x: int, y: int, width: int, colour) -> None:
+    head, title = event_parts(e, today)
+    draw_text(img, x, y, fit(head, width), colour)
+    draw_text(img, x, y + 6, fit(title, width), colour)
+
+
+def _render_sized(events: list[dict], now: float, w: int, h: int) -> Image.Image:
+    img = Image.new("RGB", (w, h), BLACK)
+    today = PLACE.local(now).date()
+    head = today.strftime("%b %Y").upper()
+    marked = event_days(events, today.year, today.month)
+    nxt = upcoming(events, now)
+    if (w, h) == (32, 32):                            # month, blocks, then the next event on one line
+        draw_text(img, (w - text_width(head)) // 2, 1, head, HEAD)
+        _mini_grid(img, today, marked, 2, 8, 3)
+        line = event_line(nxt[0], today) if nxt else "NONE"
+        draw_text(img, 1, 26, fit(line, 30), EVT1 if nxt else EVT2)
+    elif (w, h) == (64, 32):                          # grid left, the next two events right
+        draw_text(img, (32 - text_width(head)) // 2, 1, head, HEAD)
+        _weekday_row(img, 2, 7)
+        _mini_grid(img, today, marked, 2, 13, 3)
+        ImageDraw.Draw(img).line((32, 1, 32, 30), fill=RULE)
+        if not nxt:
+            draw_text(img, 35, 12, "NO", EVT2)
+            draw_text(img, 35, 18, "EVENTS", EVT2)
+        for i, e in enumerate(nxt):
+            _event_pair(img, e, today, 35, 2 + i * 15, 28, EVT1 if i == 0 else EVT2)
+    else:                                             # 32x64: grid on top, events under it
+        draw_text(img, (w - text_width(head)) // 2, 1, head, HEAD)
+        _weekday_row(img, 2, 7)
+        _mini_grid(img, today, marked, 2, 13, 4)
+        ImageDraw.Draw(img).line((0, 38, w - 1, 38), fill=RULE)
+        if not nxt:
+            draw_text(img, 1, 40, "NO", EVT2)
+            draw_text(img, 1, 46, "EVENTS", EVT2)
+        for i, e in enumerate(nxt):
+            _event_pair(img, e, today, 1, 40 + i * 12, 30, EVT1 if i == 0 else EVT2)
+    return img
+
+
+def render(events: list[dict], now: float, size=FULL) -> Image.Image:
     """The 64x64 frame: month and year, weekday letters, the grid (Sunday first, today boxed,
     days with events in blue), and the next two events."""
+    w, h = normalise(size)
+    if (w, h) != FULL:
+        return _render_sized(events, now, w, h)
     img = Image.new("RGB", SIZE, BLACK)
     d = ImageDraw.Draw(img)
     today = PLACE.local(now).date()

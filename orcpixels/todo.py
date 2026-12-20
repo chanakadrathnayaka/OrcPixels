@@ -24,6 +24,7 @@ from pydantic import BaseModel, Field
 from . import displays as D
 from .paths import CONFIG as _CFG
 from . import tinyfont as TF
+from .widget_sizes import FULL, normalise
 
 log = logging.getLogger("orcpixels.todo")
 
@@ -84,8 +85,29 @@ def _clock_strip(now: _dt.datetime) -> Image.Image:
     return small.resize((small.width * 2, small.height * 2), Image.Resampling.NEAREST)
 
 
-def render(items: list[dict], now: Optional[_dt.datetime] = None) -> Image.Image:
+def _geometry(w: int, h: int) -> dict:
+    """Where the header, rows and text sit at a size other than 64x64. A last row needs only its 5
+    pixels, not a whole pitch, hence the remainder test."""
+    if w == 64:
+        top, row_h = LIST_TOP, 8
+        return {"scale": 2, "rule_y": 12, "top": top, "row_h": row_h, "box_x": 2, "text_x": TEXT_X,
+                "visible": (h - top) // row_h + (1 if (h - top) % row_h >= 5 else 0)}
+    # 32 wide: the clock is unscaled and sits left so "+N" can take the right corner
+    top, row_h = (10, 7) if h == 32 else (11, 8)
+    return {"scale": 1, "rule_y": top - 3, "top": top, "row_h": row_h, "box_x": 1, "text_x": 8,
+            "visible": (h - top) // row_h + (1 if (h - top) % row_h >= 5 else 0)}
+
+
+def visible_rows(size=FULL) -> int:
+    w, h = normalise(size)
+    return VISIBLE if (w, h) == FULL else _geometry(w, h)["visible"]
+
+
+def render(items: list[dict], now: Optional[_dt.datetime] = None, size=FULL) -> Image.Image:
+    w, h = normalise(size)
     now = now or _dt.datetime.now()
+    if (w, h) != FULL:
+        return _render_sized(items, now, w, h)
     img = Image.new("RGB", (SIZE, SIZE), BG)
     strip = _clock_strip(now)
     img.paste(strip, ((SIZE - strip.width) // 2, 1))
@@ -112,6 +134,42 @@ def render(items: list[dict], now: Optional[_dt.datetime] = None) -> Image.Image
     hidden = len(rows) - VISIBLE
     if hidden > 0:
         TF.draw_text(img, SIZE - 1 - TF.text_width(f"+{hidden}"), 1, f"+{hidden}", MORE)
+    return img
+
+
+def _render_sized(items: list[dict], now: _dt.datetime, w: int, h: int) -> Image.Image:
+    g = _geometry(w, h)
+    img = Image.new("RGB", (w, h), BG)
+    px = img.load()
+    if g["scale"] == 2:
+        strip = _clock_strip(now)
+        img.paste(strip, ((w - strip.width) // 2, 1))
+    else:
+        TF.draw_text(img, 1, 1, now.strftime("%H:%M"), CLOCK)
+    for x in range(2, w - 2):
+        px[x, g["rule_y"]] = RULE
+    rows = shown(items)
+    n_vis = g["visible"]
+    chars = (w - g["text_x"] - 1) // TF.ADVANCE
+    for n, it in enumerate(rows[:n_vis]):
+        y, bx = g["top"] + n * g["row_h"], g["box_x"]
+        done = bool(it.get("done"))
+        col = DONE if done else OPEN
+        for k in range(5):
+            for xy in ((bx + k, y), (bx + k, y + 4), (bx, y + k), (bx + 4, y + k)):
+                px[xy] = col
+        if done:
+            for xx in range(bx + 1, bx + 4):
+                for yy in range(1, 4):
+                    px[(xx, y + yy)] = col
+        label = clean(it["text"])[:chars]
+        TF.draw_text(img, g["text_x"], y, label, DONE_TEXT if done else (235, 235, 235))
+        if done:
+            for x in range(g["text_x"], min(w - 1, g["text_x"] + TF.text_width(label))):
+                px[(x, y + 2)] = DONE_TEXT
+    hidden = len(rows) - n_vis
+    if hidden > 0:
+        TF.draw_text(img, w - 1 - TF.text_width(f"+{hidden}"), 1, f"+{hidden}", MORE)
     return img
 
 
