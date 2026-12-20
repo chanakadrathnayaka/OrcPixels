@@ -91,8 +91,10 @@ class TextReq(BaseModel):
     speed: int = Field(80, ge=0, le=100)
     mode: str = "native"          # native | image
     subtitle: str = ""
-    font: Optional[str] = None    # classic | tiny: drawn here and sent as an image (64x64 panels)
-    size: int = Field(1, ge=1, le=3)
+    font: Optional[str] = None    # a styled_text font id: drawn here and sent as an image or GIF (64x64 panels)
+    size: int = Field(1, ge=1, le=9)
+    motion: str = "still"         # still | scroll_left | scroll_up | blink | fade (styled fonts only)
+    motion_speed: str = "medium"  # slow | medium | fast
 
 
 class ClockReq(BaseModel):
@@ -512,15 +514,25 @@ def create_app(address: str | None = None, display: dict | None = None,
     def _size() -> tuple[int, int]:
         return int(sign.state.width), int(sign.state.height)
 
+    def _styled(r: TextReq):
+        """(frames, durations in ms) for a styled-font request; one frame when still."""
+        from . import styled_text as ST
+        try:
+            ST.validate(r.font, r.size)
+            ST.validate_motion(r.motion, r.motion_speed)
+            fg = tuple(bytes.fromhex(_hex(r.color)))
+            bg = tuple(bytes.fromhex(_hex(r.bg_color))) if r.bg_color else (0, 0, 0)
+            if len(fg) != 3 or len(bg) != 3:
+                raise ValueError("colours must be #rrggbb")
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        if r.motion == "still":
+            return [ST.render(r.text, fg, bg, r.font, r.size)], [1000]
+        return ST.render_frames(r.text, fg, bg, r.font, r.size, r.motion, r.motion_speed)
+
     def _text_frame(r: TextReq) -> Image.Image:
         if r.font:
-            from . import styled_text as ST
-            try:
-                ST.validate(r.font, r.size)
-            except ValueError as e:
-                raise HTTPException(422, str(e))
-            bg = tuple(bytes.fromhex(_hex(r.bg_color))) if r.bg_color else (0, 0, 0)
-            return ST.render(r.text, tuple(bytes.fromhex(_hex(r.color))), bg, r.font, r.size)
+            return _styled(r)[0][0]
         if r.mode == "image":
             fg = tuple(bytes.fromhex(_hex(r.color)))
             if _size() == (64, 64):
@@ -532,18 +544,32 @@ def create_app(address: str | None = None, display: dict | None = None,
     @app.get("/api/text/fonts")
     async def text_fonts():
         from . import styled_text as ST
-        return [{"id": k, "label": v["label"], "sizes": list(v["sizes"])} for k, v in ST.FONTS.items()]
+        return {"fonts": [{"id": k, "label": v["label"], "sizes": list(v["sizes"])} for k, v in ST.FONTS.items()],
+                "colours": list(ST.COLOURS),
+                "motions": [{"id": k, "label": v} for k, v in ST.MOTIONS.items()],
+                "speeds": list(ST.SPEEDS)}
 
     @app.post("/api/preview/text")
     async def preview_text(r: TextReq, scale: int = 8):
+        if r.font and r.motion != "still":
+            from .render import encode_gif
+            frames, durs = _styled(r)
+            frames = [f.resize((f.width * scale, f.height * scale), Image.Resampling.NEAREST) for f in frames]
+            return Response(encode_gif(frames, durs), media_type="image/gif", headers={"Cache-Control": "no-store"})
         return _png(_text_frame(r), scale)
 
     @app.post("/api/text")
     async def text(r: TextReq):
         as_image = r.mode == "image" or bool(r.font)
-        frame = _text_frame(r) if as_image else None
+        moving = bool(r.font) and r.motion != "still"
+        frames, durs = _styled(r) if moving else ([], [])
+        frame = None if moving or not as_image else _text_frame(r)
         with labelled(f"text '{r.text[:24]}'" + (" (image)" if as_image else "")):
-            if as_image:
+            if moving:
+                from .render import encode_gif
+                await guard(sign.send_gif(encode_gif(frames, durs), first_frame=frames[0]))
+                sign.set_showing("text", r.text[:40], detail=f"{r.motion.replace('_', ' ')}")
+            elif as_image:
                 await guard(sign.send_image(frame))
                 sign.set_showing("text", r.text[:40], detail="image mode")
             else:

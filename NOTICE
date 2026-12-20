@@ -10,6 +10,8 @@ Third-party material bundled in this repository
 ------------------------------------------------
 * GNU Unifont (orcpixels/fonts/unifont.otf) - copyright Roman Czyborra, David Corbett and
   GNU Unifont contributors; SIL Open Font License 1.1 (orcpixels/fonts/UNIFONT_LICENSE.txt).
+* Press Start 2P, Silkscreen, Pixelify Sans and Micro 5 (orcpixels/fonts/*.ttf) - their respective
+  project authors; SIL Open Font License 1.1 (orcpixels/fonts/PIXEL_FONTS_LICENSE.txt).
 * AD1C country file cty.dat (orcpixels/data/ham/cty.dat.gz) - Jim Reisert AD1C,
   https://www.country-files.com/ , redistributed unmodified (gzipped) with credit, as
   amateur logging software commonly does.
