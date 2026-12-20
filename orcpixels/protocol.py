@@ -93,6 +93,24 @@ def set_orientation(orientation: int) -> Command:
     return _single("orientation", [5, 0, 6, 0x80, int(orientation)])
 
 
+CLOCK_STYLES = range(0, 9)    # [PPC] set_clock_mode: 0..8; the styles have no names
+
+
+def set_clock_mode(style: int = 1, format_24: bool = True, show_date: bool = True,
+                   when: "datetime.date | None" = None) -> Command:
+    """[PPC] commands/set_clock_mode.py: the sign's built-in clock. The device keeps the
+    time itself (set by get_device_info on every connect), so nothing more is sent.
+
+        0b 00 06 01  style 24h show_date  yy mm dd wd      wd: Mon=1 .. Sun=7"""
+    import datetime as _d
+    if int(style) not in CLOCK_STYLES:
+        raise ValueError("clock style must be 0..8")
+    d = when or _d.date.today()
+    return _single("clock_mode", [11, 0, 6, 1, int(style), 1 if format_24 else 0,
+                                  1 if show_date else 0, d.year % 100, d.month, d.day,
+                                  d.isoweekday()])
+
+
 # ------------------------------------------------ stored slots / program list
 # Sources (all reverse-engineered from the Android "iPixel Color" app):
 #  [PPC] lucagoc/pypixelcolor @7ff1f5c  commands/show_slot.py, commands/delete.py,

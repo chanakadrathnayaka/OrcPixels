@@ -1069,6 +1069,19 @@ class SignClient:
     async def orientation(self, value: int) -> None:
         await self.run(P.set_orientation(value))
 
+    async def clock_mode(self, style: int = 1, format_24: bool = True,
+                         show_date: bool = True) -> None:
+        """Device-drawn clock (+ date): one 11-byte command, then no traffic at all."""
+        await self._ensure_orientation(2 if self.rotate_180 else 0)   # device lays it out
+        await self.run(P.set_clock_mode(style, format_24, show_date), supersedable=True)
+        self.last_gif = None
+        self.last_frame = None
+        self._mark_content()
+        self.display_seq += 1
+        args = {"style": int(style), "format_24": bool(format_24), "show_date": bool(show_date)}
+        self.set_showing("clock", f"clock style {style}", **args)
+        self.resume_hint = {"kind": "clock", "name": f"style {style}", **args}
+
     # ------------------------------------------------ stored slots / program list
     # Byte formats + sources: protocol.py "stored slots / program list".
     @staticmethod

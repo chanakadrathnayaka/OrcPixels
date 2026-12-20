@@ -18,7 +18,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 from .paths import CONFIG as _CFG  # noqa: E402
 PATH = _CFG / "displays.json"
-ADDR_RE = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
+# BLE MAC (Windows/Linux) or CoreBluetooth UUID (macOS hides MACs; bleak reports a UUID).
+ADDR_RE = re.compile(r"^(?:[0-9A-F]{2}(:[0-9A-F]{2}){5}|[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})$")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,23}$")
 SIZES = {(64, 16), (64, 64), (32, 32), (96, 16), (64, 20), (32, 16), (16, 16)}
 
@@ -148,14 +149,14 @@ def validate(d: dict, existing: list[dict] | None = None, new: bool = False) -> 
     d.pop("profile", None)
     addr = str(d.get("address") or "").upper().strip()
     if not ADDR_RE.match(addr):
-        raise ValueError("address must look like AA:BB:CC:DD:EE:FF")
+        raise ValueError("address must look like AA:BB:CC:DD:EE:FF (or a macOS Bluetooth UUID)")
     d["address"] = addr
     w, h = int(d.get("width") or 64), int(d.get("height") or 16)
     if (w, h) not in SIZES:
         raise ValueError(f"unsupported size {w}x{h}")
     d["width"], d["height"] = w, h
     if not d.get("id"):
-        d["id"] = f"d{w}x{h}_" + addr.replace(":", "")[-4:].lower()
+        d["id"] = f"d{w}x{h}_" + addr.replace(":", "").replace("-", "")[-4:].lower()
     if not ID_RE.match(d["id"]):
         raise ValueError("id: lowercase letters, digits, - or _ (max 24)")
     d["label"] = (str(d.get("label") or f"{w}x{h} {addr[-5:]}")).strip()[:40]

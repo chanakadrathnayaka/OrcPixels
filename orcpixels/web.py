@@ -7,6 +7,7 @@ starts/stops it.
 from __future__ import annotations
 
 import asyncio
+import datetime as _dt
 import io
 import json
 import logging
@@ -90,6 +91,12 @@ class TextReq(BaseModel):
     speed: int = Field(80, ge=0, le=100)
     mode: str = "native"          # native | image
     subtitle: str = ""
+
+
+class ClockReq(BaseModel):
+    style: int = Field(1, ge=0, le=8)
+    format_24: bool = True
+    show_date: bool = True
 
 
 class LevelReq(BaseModel):
@@ -189,6 +196,8 @@ def create_app(address: str | None = None, display: dict | None = None,
         elif hint.get("kind") == "preset":
             from . import presets as PR_
             await PR_.play(sign, hint["name"])
+        elif hint.get("kind") == "clock":
+            await sign.clock_mode(hint["style"], hint["format_24"], hint["show_date"])
         log.info("resumed %s %s after reconnect", hint.get("kind"), hint.get("name"))
 
     async def resume_when_idle() -> str:
@@ -207,6 +216,22 @@ def create_app(address: str | None = None, display: dict | None = None,
         name = B.default_preset("OrcSDR") or "orcsdr_wave_small_anim"
         await PR_.play(sign, name)
         return f"preset {name}"
+
+    async def clock_date_keeper():
+        """Native clock: the device keeps the time, but re-send the clock command just after
+        local midnight (11 bytes, once a day) so the date it shows rolls over for sure."""
+        while True:
+            now = _dt.datetime.now()
+            nxt = (now + _dt.timedelta(days=1)).replace(hour=0, minute=0, second=5, microsecond=0)
+            await asyncio.sleep((nxt - now).total_seconds())
+            h = sign.resume_hint or {}
+            if h.get("kind") != "clock" or not sign.connected:
+                continue
+            try:
+                await sign.clock_mode(h["style"], h["format_24"], h["show_date"])
+                log.info("clock: date resynced for %s", nxt.date())
+            except Exception as e:  # noqa: BLE001
+                log.warning("clock date resync failed: %s", e)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -227,6 +252,7 @@ def create_app(address: str | None = None, display: dict | None = None,
         sign.on_idle = resume_when_idle
         sign.follow_settings = True
         sign.start_supervisor()
+        clock_task = asyncio.create_task(clock_date_keeper())
         live = app.state.orcsdr_live
         if not autoconnect:
             pass
@@ -243,6 +269,7 @@ def create_app(address: str | None = None, display: dict | None = None,
             except Exception as e:  # noqa: BLE001
                 log.warning("re-arming Live Data failed: %s", e)
         yield
+        clock_task.cancel()
         await auto.stop()
         await sign.stop_supervisor()
         await sign.disconnect()
@@ -501,6 +528,20 @@ def create_app(address: str | None = None, display: dict | None = None,
     @app.post("/api/power")
     async def power(r: PowerReq):
         await guard(sign.power(r.on))
+        return {"ok": True}
+
+    @app.post("/api/clock")
+    async def clock(r: ClockReq):
+        """Built-in device clock + date: no frames, no polling, the sign runs it alone."""
+        if not hasattr(sign, "clock_mode"):
+            raise HTTPException(409, "this display has no built-in clock")
+        for live in live_engines():                 # they would draw over the clock
+            if live.enabled:
+                await live.stop()
+                live.stopped_reason = "native clock started"
+        await auto.stop()
+        with labelled(f"native clock (style {r.style})"):
+            await guard(sign.clock_mode(r.style, r.format_24, r.show_date))
         return {"ok": True}
 
     @app.post("/api/clear")
