@@ -114,7 +114,8 @@ python -m orcpixels -a "" ...                    # match by name prefix LED_BLE_
 
 ## Web API
 
-The UI is a single static page over a JSON API, e.g. `GET /api/status`,
+The UI is a small Preact + TypeScript app (source in `ui/`, built bundle committed in
+`orcpixels/static/`) over a JSON API, e.g. `GET /api/status`,
 `POST /api/connect`, `POST /api/text`, `POST /api/image`, `POST /api/brightness {level}`,
 `GET /api/displays`, `POST /api/displays/select {id}`, `GET /api/livedata/screens`,
 `GET /api/ai/state`. Any route can be sent to a specific display with `/d/<id>/api/...`, the
@@ -126,7 +127,11 @@ The UI is a single static page over a JSON API, e.g. `GET /api/status`,
 .venv/bin/python -m pytest -q          # offline tests (no sign, no network)
 python tools/led64_sheet.py            # contact sheets of the 64x64 set
 python tools/loopcheck.py              # seamless-loop check for presets
+cd ui && npm install && npm run build  # rebuild the web UI into orcpixels/static (commit the result)
 ```
+
+The web UI needs Node only to rebuild it; running or packaging OrcPixels uses the committed
+bundle. `npm run dev` in `ui/` serves it with hot reload against a running OrcPixels on port 8765.
 
 Layout: `orcpixels/` (protocol, BLE client, web app, renderers, live data in `sources/`),
 `presets/` and `presets64/` (generated art + metadata), `tools/` (generators, sheets,

@@ -312,5 +312,3 @@ def test_show_and_thumbnails_use_the_64x64_variant(multi):
     with D.use(multi.displays["matrix64"]):
         data, mt = led_thumb(PR.file_path(PR.get("p_orco_radar")), 3)
     assert mt == "image/gif" and Image.open(io.BytesIO(data)).size == (192, 192)
-    html = (ROOT / "orcpixels" / "static" / "index.html").read_text(encoding="utf-8")
-    assert "function psrc(p,scale=(SQ?3:4))" in html and "html.sq .pcard img,html.sq .ldtile img{width:192px;height:192px}" in html
