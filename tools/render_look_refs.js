@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Renders the reference pictures the look tests compare against, from the kept design cards'
 // own JavaScript (tests/fixtures/looks/cozy_card.js, from ORCP-49, and outdoor_card.js, from
-// ORCP-50). Run it only when a look or a case changes; the pictures are committed, so the tests
+// ORCP-50; the Moon page is in the first). Run it only when a look or a case changes; the pictures are committed, so the tests
 // need no node:
 //
 //     node tools/render_look_refs.js
@@ -43,6 +43,13 @@ const FEELS = [[
   "text(fmt(s.h), 3, 3, '#f3f0d7', 1, night ? null : '#2f6f7f');",
   "text('FEELS ' + deg(s.t - 2), 3, 3, '#f3f0d7', 1, night ? null : '#2f6f7f');"],
   ['text(WXNAME[s.wx], 36, 29, ink);', 'text(s.word, 36, 29, ink);']];
+// Moon page: the card hard-codes 20 Dec 2026 and works the phase out itself; the project's page
+// takes the date text and the phase from livefeeds.moon_phase, so they come from the state.
+const MOON = [
+  ["var days = (Date.UTC(2026, 11, 20, 12) - Date.UTC(2000, 0, 6, 18, 14)) / 86400000, ph = (days % 29.530588) / 29.530588;", "var ph = s.phase;"],
+  ["var top = 'SUN DEC';", "var top = s.top;"],
+  ["soft('20', px + 17 - Math.floor(tw('20', 3) / 2), py + 10, 3, '#2a1b33');", "soft(s.day, px + 17 - Math.floor(tw(s.day, 3) / 2), py + 10, 3, '#2a1b33');"]];
+const moonCard = patched('cozy_card.js', MOON);
 const cozy = patched('cozy_card.js', FEELS);
 const cozyNoSun = patched('cozy_card.js', FEELS.concat(NOSUN));
 
@@ -82,6 +89,13 @@ const CASES = [
   ['cat-clear-night-24h', 'cat', cozy, { h: 22.5, wx: 'sun', h24: true }, 'clear night'],
   ['cat-cloudy-dusk', 'cat', cozyNoSun, { h: 17.75, wx: 'cloud', h24: true }, 'cloudy'],
 ];
+// [id, phase (0 new .. 0.5 full .. 1 new), page top, day]
+const MOON_CASES = [
+  ['moon-gibbous-20-dec', 0.62, 'SUN DEC', '20'],
+  ['moon-crescent-7-jan', 0.05, 'THU JAN', '7'],
+  ['moon-full-31-aug', 0.5, 'MON AUG', '31'],
+  ['moon-waning-3-mar', 0.9, 'TUE MAR', '3'],
+];
 
 fs.mkdirSync(OUT, { recursive: true });
 const cases = [];
@@ -97,6 +111,10 @@ for (const [id, look, mod, st, condition] of CASES) {
     c.h24 = s.h24; c.date = 'SUN 20 DEC';
   }
   cases.push(c);
+}
+for (const [id, phase, top, day] of MOON_CASES) {
+  fs.writeFileSync(path.join(OUT, id + '.png'), png(moonCard.render('moon', { phase, top, day }, 0)));
+  cases.push({ id, look: 'moon', condition: 'sunny', h: 0, phase, top, day });
 }
 fs.writeFileSync(path.join(OUT, 'cases.json'), JSON.stringify(cases, null, 1) + '\n');
 console.log('wrote ' + cases.length + ' reference pictures to ' + path.relative(ROOT, OUT));

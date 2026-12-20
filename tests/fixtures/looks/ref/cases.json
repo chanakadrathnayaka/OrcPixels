@@ -295,5 +295,41 @@
   "phase": 0.62,
   "h24": true,
   "date": "SUN 20 DEC"
+ },
+ {
+  "id": "moon-gibbous-20-dec",
+  "look": "moon",
+  "condition": "sunny",
+  "h": 0,
+  "phase": 0.62,
+  "top": "SUN DEC",
+  "day": "20"
+ },
+ {
+  "id": "moon-crescent-7-jan",
+  "look": "moon",
+  "condition": "sunny",
+  "h": 0,
+  "phase": 0.05,
+  "top": "THU JAN",
+  "day": "7"
+ },
+ {
+  "id": "moon-full-31-aug",
+  "look": "moon",
+  "condition": "sunny",
+  "h": 0,
+  "phase": 0.5,
+  "top": "MON AUG",
+  "day": "31"
+ },
+ {
+  "id": "moon-waning-3-mar",
+  "look": "moon",
+  "condition": "sunny",
+  "h": 0,
+  "phase": 0.9,
+  "top": "TUE MAR",
+  "day": "3"
  }
 ]

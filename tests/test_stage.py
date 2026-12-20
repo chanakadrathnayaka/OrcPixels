@@ -349,3 +349,27 @@ def test_a_full_weather_scene_sends_the_looks_loop_and_redraws_when_the_look_cha
     rig.d = {**rig.d, "weather_look": "classic"}
     rig.run(rig.eng.step())
     assert len(gifs) == 2 and gifs[1] == W.render_gif(rig.d["reading"])
+
+
+# ---- the calendar's Moon page (ORCP-62): a 64x64 calendar slot draws the saved calendar look
+
+def test_a_full_calendar_slot_draws_the_saved_look_and_smaller_slots_keep_the_grid():
+    from orcpixels import calendar_screen as C
+    d = data()
+    looked = ST.draw_widget("calendar", "full", {**d, "calendar_look": "moon"})
+    assert looked.tobytes() == C.render(d["epoch"], look="moon").tobytes()
+    assert looked.tobytes() != ST.draw_widget("calendar", "full", d).tobytes()
+    for size in ("small", "wide", "tall"):
+        assert ST.draw_widget("calendar", size, {**d, "calendar_look": "moon"}).tobytes() \
+            == ST.draw_widget("calendar", size, d).tobytes()
+
+
+def test_the_stage_gathers_the_saved_calendar_look(app, tmp_path, monkeypatch):
+    from orcpixels import calendar_screen as C
+    from orcpixels import settings as SET
+    monkeypatch.setattr(SET, "PATH", tmp_path / "settings.json")
+    for eng in (app.state.weather, app.state.clockface):
+        monkeypatch.setattr(type(eng.feed), "refresh", lambda self: asyncio.sleep(0))
+    assert asyncio.run(ST.make_gather(app))["calendar_look"] == "classic"
+    C.save_look("moon")
+    assert asyncio.run(ST.make_gather(app))["calendar_look"] == "moon"

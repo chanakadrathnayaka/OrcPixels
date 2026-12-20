@@ -1,7 +1,8 @@
 """Calendar screen: a plain calendar of days. The current month as a grid with today boxed.
 
 It reads no calendar account, link or file and shows no appointments or events; it only needs the
-date, in the home time zone, so the picture changes once a day.
+date, in the home time zone, so the picture changes once a day. The Moon page look is a still drawn
+from the date and the moon's phase, also once a day.
 """
 from __future__ import annotations
 
@@ -14,8 +15,12 @@ import time
 from typing import Optional
 
 from PIL import Image, ImageDraw
+from pydantic import BaseModel
 
+from . import looks as LOOKS
 from . import place as PLACE
+from . import settings as S
+from .looks import scene as LOOK_SCENE
 from .tinyfont import draw_text, text_width
 from .widget_sizes import FULL, normalise
 
@@ -74,11 +79,42 @@ def _render_sized(now: float, w: int, h: int) -> Image.Image:
     return img
 
 
-def render(now: float, size=FULL) -> Image.Image:
-    """The frame: month and year, weekday letters and the grid (Sunday first, today boxed)."""
+SETTING = "calendar"     # saved as {"calendar": {"look": <id>}}; no setting means the month grid
+
+
+class LookBody(BaseModel):
+    look: str
+
+
+def load_look() -> str:
+    """The saved look for the calendar screen; "classic" (the month grid) when none is saved or it is no longer one."""
+    saved = S.load().get(SETTING)
+    look = saved.get("look") if isinstance(saved, dict) else None
+    return look if look in LOOKS.ids("calendar") else LOOKS.CLASSIC
+
+
+def save_look(look: str) -> None:
+    saved = S.load().get(SETTING)
+    S.save({SETTING: {**(saved if isinstance(saved, dict) else {}), "look": look}})
+
+
+def _look_picture(look: Optional[str], now: float) -> Optional[Image.Image]:
+    lk = LOOKS.get(look, "calendar") if look else None
+    if lk is None:
+        return None
+    return LOOKS.render_scene(lk, LOOK_SCENE.for_calendar(PLACE.local(now)), 0)
+
+
+def render(now: float, size=FULL, look: Optional[str] = None) -> Image.Image:
+    """The frame: month and year, weekday letters and the grid (Sunday first, today boxed), or, at
+    64x64 only, the picture of `look` (a calendar look id from looks.ids; the smaller widget sizes
+    always draw the grid)."""
     w, h = normalise(size)
     if (w, h) != FULL:
         return _render_sized(now, w, h)
+    picture = _look_picture(look, now)
+    if picture is not None:
+        return picture
     img = Image.new("RGB", SIZE, BLACK)
     d = ImageDraw.Draw(img)
     today = PLACE.local(now).date()
@@ -98,16 +134,16 @@ def render(now: float, size=FULL) -> Image.Image:
     return img
 
 
-def preview_png(now: float, scale: int = 4) -> bytes:
-    img = render(now).resize((64 * scale, 64 * scale), Image.Resampling.NEAREST)
+def preview_png(now: float, scale: int = 4, look: Optional[str] = None) -> bytes:
+    img = render(now, look=look).resize((64 * scale, 64 * scale), Image.Resampling.NEAREST)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
 
 
-def _shown_key(now: float) -> dt.date:
-    """What the frame depends on: when the date changes the sign needs a new picture."""
-    return PLACE.local(now).date()
+def _shown_key(now: float, look: str = LOOKS.CLASSIC) -> tuple:
+    """What the frame depends on: the date (the moon page is a still, drawn once a day) and the look."""
+    return PLACE.local(now).date(), look
 
 
 # ------------------------------------------------------------------ on the sign
@@ -121,7 +157,7 @@ class CalendarEngine:
         self.hint: Optional[dict] = None
         self.resend = False
         self.error: Optional[str] = None
-        self.shown: Optional[dt.date] = None
+        self.shown: Optional[tuple] = None
 
     @property
     def running(self) -> bool:
@@ -147,13 +183,29 @@ class CalendarEngine:
                 pass
 
     async def _show(self) -> None:
-        now = time.time()
-        await self.sign.send_image(render(now))
+        now, look = time.time(), load_look()
+        await self.sign.send_image(render(now, look=look))
         self.hint = {"kind": "calendar", "name": "calendar"}
         self.sign.resume_hint = self.hint
         self.sign.set_showing("calendar", "calendar")
-        self.shown = _shown_key(now)
+        self.shown = _shown_key(now, look)
         self.resend = False
+
+    async def set_look(self, look: str) -> None:
+        """Save the look and, if the calendar is on the sign, draw it there now. A failed send keeps
+        the saved look and is retried by the loop."""
+        save_look(look)
+        if not self.running:
+            return
+        if not self.sign.connected:
+            self.resend = True
+            return
+        try:
+            await self._show()
+            self.error = None
+        except Exception as e:  # noqa: BLE001
+            self.error = f"{type(e).__name__}: {e}"[:200]
+            self.resend = True
 
     def taken_over(self) -> bool:
         return (self.sign.resume_hint is not self.hint or self.auto.enabled
@@ -165,7 +217,7 @@ class CalendarEngine:
             if self.taken_over():
                 log.info("calendar: sign taken over, stopping")
                 return
-            if not (self.resend or _shown_key(time.time()) != self.shown):
+            if not (self.resend or _shown_key(time.time(), load_look()) != self.shown):
                 continue
             if not self.sign.connected:
                 self.resend = True               # redraw as soon as the link is back
@@ -188,7 +240,11 @@ def install(app, sign, auto, live_engines) -> CalendarEngine:
     app.state.calendar = eng
 
     def state() -> dict:
-        return {"running": eng.running, "error": eng.error}
+        return {"running": eng.running, "error": eng.error, "looks": LOOKS.listing("calendar"), "look": load_look()}
+
+    def check_look(look: Optional[str]) -> None:
+        if look is not None and look not in LOOKS.ids("calendar"):
+            raise HTTPException(422, f"look must be one of {', '.join(LOOKS.ids('calendar'))}")
 
     @app.get("/api/calendar")
     async def get_calendar():
@@ -206,14 +262,23 @@ def install(app, sign, auto, live_engines) -> CalendarEngine:
                 raise HTTPException(502, f"could not send the calendar: {type(e).__name__}: {e}")
         return state()
 
+    @app.post("/api/calendar/look")
+    async def set_look(body: LookBody):
+        """Save the look the calendar screen draws, and redraw the sign now if it is showing."""
+        check_look(body.look)
+        await eng.set_look(body.look)
+        return state()
+
     @app.post("/api/calendar/stop")
     async def stop_calendar():
         await eng.stop()
         return state()
 
     @app.get("/api/calendar/preview.png")
-    async def preview(scale: int = Query(4, ge=1, le=8)):
-        return Response(preview_png(time.time(), scale), media_type="image/png",
+    async def preview(scale: int = Query(4, ge=1, le=8), look: Optional[str] = None):
+        """The picture the sign gets; `look` picks a look (default: the saved one; "classic" is the month grid)."""
+        check_look(look)
+        return Response(preview_png(time.time(), scale, load_look() if look is None else look), media_type="image/png",
                         headers={"Cache-Control": "no-store"})
 
     return eng

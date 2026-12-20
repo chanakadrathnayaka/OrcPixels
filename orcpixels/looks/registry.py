@@ -6,7 +6,7 @@ from typing import Callable, Optional
 
 from PIL import Image
 
-from . import catclock, glass
+from . import catclock, glass, moonpage
 from .canvas import Canvas
 from .scene import Scene
 
@@ -17,7 +17,7 @@ CLASSIC = "classic"
 class Look:
     id: str
     name: str
-    screen: str                      # "weather" or "clock"
+    screen: str                      # "weather", "clock" or "calendar"
     palette: tuple[str, ...]
     frames: int                      # 1 for a still
     frame_ms: int
@@ -27,6 +27,7 @@ class Look:
 LOOKS: dict[str, Look] = {lk.id: lk for lk in (
     Look("glass", "Glass forecast", "weather", glass.PALETTE, glass.LOOP, glass.FRAME_MS, glass.draw),
     Look("cat", "Nap cat clock", "clock", catclock.PALETTE, 1, 1000, catclock.draw),
+    Look("moon", "Moon page", "calendar", moonpage.PALETTE, 1, 1000, moonpage.draw),
 )}
 
 
