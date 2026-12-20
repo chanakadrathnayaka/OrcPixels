@@ -250,6 +250,8 @@ class WeatherEngine:
 
     async def start(self) -> None:
         await self.stop()
+        if PLACE.home() is None:           # NotConfigured is what the route answers with 409
+            raise PLACE.NotConfigured("Set your home location in Settings > Location to see the weather.")
         await self.feed.refresh(force=True)
         if self.reading() is None:
             raise ValueError(self.feed.error or "no weather reading yet")

@@ -2,8 +2,7 @@
 sources. Everything is a setting (config/settings.json, see config/settings.example.json);
 nothing about any one person's setup is built in.
 
-Screens that need a location stay on their "not configured" screen until home_lat /
-home_lon are set. NWS station / alert area are derived from the location (api.weather.gov
+Home defaults to Kamloops, BC until set; a saved home_lat / home_lon always wins. NWS station / alert area are derived from the location (api.weather.gov
 points lookup) unless set explicitly; tide station, river gauge and GitHub user have no
 sensible automatic default and are simply off until set.
 """
@@ -14,9 +13,9 @@ import os
 import time
 
 DEFAULTS: dict[str, object] = {
-    "home_lat": None,                 # decimal degrees, e.g. 45.52
-    "home_lon": None,                 # decimal degrees, e.g. -122.68 (west negative)
-    "home_label": "HOME",             # short place tag on screens (3-6 chars), e.g. PDX
+    "home_lat": 50.67,                # decimal degrees; Kamloops, BC until you set yours
+    "home_lon": -120.33,              # decimal degrees (west negative); Kamloops, BC
+    "home_label": "KAMLOOPS",         # short place tag on screens, e.g. PDX
     "timezone": "local",              # local | utc | us-pacific | us-mountain | us-central | us-eastern | +05:30
     "timezone_label": "",             # clock tag; blank = derived (PT, ET, CET, UTC, ...)
     "livedata_nws_station": "",       # NWS observation station (US only); blank = nearest to home

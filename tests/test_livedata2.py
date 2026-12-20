@@ -330,14 +330,13 @@ def test_place_settings_validate_and_unset_place_means_not_configured(monkeypatc
     for k, bad in (("home_lat", "95"), ("home_lon", "east"), ("timezone", "Mars/Base"), ("home_label", "a;b")):
         with pytest.raises(ValueError):
             PLACE.validate(k, bad)
-    monkeypatch.setattr(PLACE, "OVERRIDE", {})
-    monkeypatch.setattr(PLACE, "get", lambda k: PLACE.DEFAULTS.get(k))
+    monkeypatch.setattr(PLACE, "OVERRIDE", {"home_lat": None, "home_lon": None})   # defaults to Kamloops otherwise
     assert PLACE.home() is None
     with pytest.raises(PLACE.NotConfigured):
         LF.Tides().url
     with pytest.raises(PLACE.NotConfigured):
         LF.AirQuality().url
-    assert PLACE.home_tag() == "HOME" and LF.HOME is None
+    assert LF.HOME is None
 
 
 def test_timezone_rules():
