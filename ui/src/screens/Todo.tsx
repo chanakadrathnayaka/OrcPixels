@@ -1,5 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, useAction } from "../api";
+import { submitTask } from "../todoAdd";
 
 type Item = { id: string; text: string; done: boolean };
 type Todos = { items: Item[]; showing: boolean; visible: number; max_chars: number; max_items: number };
@@ -17,9 +18,7 @@ export function Todo({ supported }: { supported: boolean }) {
     act.run(async () => { setT(await p); setRev((r) => r + 1); });
   const add = (e: Event) => {
     e.preventDefault();
-    const v = text.trim();
-    if (!v) return;
-    apply(api<Todos>("/api/todos", { text: v })).then(() => setText(""));
+    submitTask(text, act.run, (v) => api<Todos>("/api/todos", { text: v }).then((n) => { setT(n); setRev((r) => r + 1); return n; }), setText);
   };
 
   const items = t?.items ?? [];
@@ -36,6 +35,7 @@ export function Todo({ supported }: { supported: boolean }) {
               aria-label="New task" onInput={(e) => setText((e.target as HTMLInputElement).value)} />
             <button class="primary" type="submit" disabled={!text.trim() || act.busy}>Add</button>
           </form>
+          {act.err && <p class="err" role="alert">{act.err}</p>}
           {items.length === 0 && <p class="muted">No tasks yet.</p>}
           <ul class="list">
             {items.map((i) => (
@@ -56,7 +56,6 @@ export function Todo({ supported }: { supported: boolean }) {
               {t?.showing ? "Redraw on sign" : "Show on sign"}
             </button>
             {t?.showing && <span class="muted small">Showing now; edits update the sign.</span>}
-            {act.err && <span class="err" role="alert">{act.err}</span>}
           </div>
         </div>
       </div>
