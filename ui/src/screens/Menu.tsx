@@ -2,6 +2,7 @@ import { Dash } from "../api";
 import { Icon } from "../icons";
 import { Calendar } from "./Calendar";
 import { ClockTodo } from "./ClockTodo";
+import { Studio } from "./Studio";
 import { Todo } from "./Todo";
 import { TextStyle } from "./TextStyle";
 import { Weather } from "./Weather";
@@ -12,13 +13,13 @@ export const MENU_PAGES = [
   { id: "todo", title: "To-do", icon: "list", blurb: "Tasks on the sign" },
   { id: "weather", title: "Weather", icon: "cloud", blurb: "Environment Canada" },
   { id: "calendar", title: "Calendar", icon: "calendar", blurb: "This month, today boxed" },
+  { id: "studio", title: "Studio", icon: "studio", blurb: "Rotating scenes of widgets" },
 ] as const;
 export type MenuPage = (typeof MENU_PAGES)[number]["id"];
 
 const LATER = [
   { title: "Animations", icon: "layers", note: "Later, until new art exists" },
   { title: "Images", icon: "grid", note: "Later, until new art exists" },
-  { title: "Studio", icon: "studio", note: "Rotation and widgets · version 3" },
 ];
 
 export function Menu({ page, dash, supported }: { page: MenuPage | null; dash: Dash | null; supported: boolean }) {
@@ -26,6 +27,7 @@ export function Menu({ page, dash, supported }: { page: MenuPage | null; dash: D
   if (page === "calendar") return <Calendar supported={supported} />;
   if (page === "weather") return <Weather supported={supported} />;
   if (page === "clock") return <ClockTodo supported={supported} />;
+  if (page === "studio") return <Studio supported={supported} />;
   if (page === "todo") return <section class="grid"><Todo supported={supported} /></section>;
   return <Tiles />;
 }

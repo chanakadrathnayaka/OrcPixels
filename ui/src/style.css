@@ -113,3 +113,11 @@ input[type="search"] { font: inherit; padding: 6px 9px; border-radius: 8px; bord
 button.thumb { display: grid; justify-items: center; gap: 4px; padding: 4px; border-radius: 8px; background: var(--bg, transparent); }
 button.thumb img { width: 64px; height: 64px; image-rendering: pixelated; background: #000; border-radius: 4px; }
 button.thumb.on { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+.scenes { list-style: none; padding: 0; margin: 14px 0; display: grid; gap: 14px; }
+.scene { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+.scene.on { border-color: var(--accent); }
+.scene .thumbprev { width: 128px; height: 128px; }
+.scene h2 { margin: 0; }
+button.chip.layout { padding: 4px 6px; border-radius: 10px; line-height: 0; }
+input[aria-invalid="true"] { border-color: var(--bad); }

@@ -8,7 +8,7 @@ Scenes live in config/stage.json (per display). While the stage is running the P
 next scene every `dwell_s` seconds (10 to 600, default 30), redraws the current scene when the
 clock minute or any widget's data changes, and stops by itself when anything else takes the sign.
 
-Routes: GET/POST /api/stage, POST /api/stage/start, POST /api/stage/stop,
+Routes: GET/POST /api/stage, POST /api/stage/start?scene=N (first scene shown, default 0), POST /api/stage/stop,
 GET /api/stage/preview.png?scene=N, POST /api/stage/preview.
 (orcpixels/studio.py and /api/studio/* are the unrelated image converter and creator.)
 """
@@ -175,18 +175,21 @@ class StageEngine:
         return (self.sign.resume_hint is not self.hint or self.auto.enabled
                 or any(x.enabled for x in self.live_engines()))
 
-    async def start(self) -> None:
+    async def start(self, first: int = 0) -> None:
+        """Start rotating at scene `first` (0-based)."""
         cfg = load()
         if not cfg.scenes:
             raise ValueError("add a scene first")
+        if not 0 <= first < len(cfg.scenes):
+            raise ValueError("no such scene")
         await self.stop()
         for live in self.live_engines():
             if live.enabled:
                 await live.stop()
                 live.stopped_reason = "stage started"
         await self.auto.stop()
-        self.index, self.shown_key = 0, None
-        await self._show(cfg, await self.gather(), 0)      # raises to the caller if the sign is unreachable
+        self.index, self.shown_key = first, None
+        await self._show(cfg, await self.gather(), first)      # raises to the caller if the sign is unreachable
         self.task = asyncio.create_task(self._loop())
 
     async def stop(self) -> None:
@@ -310,13 +313,13 @@ def install(app, sign, auto, live_engines) -> StageEngine:
         return state()
 
     @app.post("/api/stage/start")
-    async def stage_start():
+    async def stage_start(scene: int = Query(0, ge=0)):
         if tuple(int(v) for v in (sign.state.width, sign.state.height)) != CANVAS:
             raise HTTPException(409, "the stage is drawn for 64x64 displays only")
         from .activity import labelled
         with labelled("stage"):
             try:
-                await eng.start()
+                await eng.start(scene)
             except ValueError as e:
                 raise HTTPException(409, str(e))
             except HTTPException:
