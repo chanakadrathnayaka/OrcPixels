@@ -4,7 +4,7 @@ Items live in config/todos.json (per display, like playlists). The sign shows th
 layout: a small HH:MM clock on top and the first few open tasks below. The PC redraws the
 frame whenever the list changes and at each minute boundary while the list is showing.
 
-Routes: GET/POST /api/todos, PATCH/DELETE /api/todos/{id}, GET /api/todos/preview.png,
+Routes: GET/POST /api/todos, PATCH/DELETE /api/todos/{id}, GET /api/todos/preview.png|gif,
 POST /api/todos/show.
 """
 from __future__ import annotations
@@ -45,6 +45,13 @@ OPEN = (255, 214, 64)
 DONE = (80, 150, 90)
 DONE_TEXT = (90, 90, 90)
 MORE = (140, 140, 140)
+
+# A task wider than its row slides sideways, two pixels a frame, resting at both ends so the
+# first and last words can be read. The rests are single long frames, so they cost no extra
+# bytes over BLE.
+SCROLL_STEP = 2
+SCROLL_MS = 110
+REST_MS = 1600
 
 
 def path():
@@ -103,11 +110,63 @@ def visible_rows(size=FULL) -> int:
     return VISIBLE if (w, h) == FULL else _geometry(w, h)["visible"]
 
 
-def render(items: list[dict], now: Optional[_dt.datetime] = None, size=FULL) -> Image.Image:
+def _draw_label(img: Image.Image, x: int, y: int, avail: int, it: dict, offset: Optional[int]) -> None:
+    """A task's text in the `avail` pixels from x. With no offset a long text is cut at the last
+    whole glyph; with one it is slid left by that many pixels (never past its own end), clipped
+    to the row so it cannot spill onto the box or the right edge."""
+    done = bool(it.get("done"))
+    full = clean(it["text"])
+    tw = TF.text_width(full)
+    if offset is None or tw <= avail:
+        label, shift = (full[:avail // TF.ADVANCE] if tw > avail else full), 0
+    else:
+        label, shift = full, min(offset, tw - avail)
+    strip = Image.new("RGB", (max(1, TF.text_width(label)), TF.GLYPH_H), BG)
+    TF.draw_text(strip, 0, 0, label, DONE_TEXT if done else (235, 235, 235))
+    if done:
+        for sx in range(strip.width):
+            strip.putpixel((sx, 2), DONE_TEXT)
+    img.paste(strip.crop((shift, 0, min(strip.width, shift + avail), TF.GLYPH_H)), (x, y))
+
+
+def overflow(items: list[dict], size=FULL) -> int:
+    """Most pixels any drawn task is wider than its row; 0 when every task fits and nothing moves."""
+    w, h = normalise(size)
+    if (w, h) == FULL:
+        avail, n_vis = SIZE - TEXT_X - 1, VISIBLE
+    else:
+        g = _geometry(w, h)
+        avail, n_vis = w - g["text_x"] - 1, g["visible"]
+    return max([TF.text_width(clean(i["text"])) - avail for i in shown(items)[:n_vis]] + [0])
+
+
+def frames(items: list[dict], now: Optional[_dt.datetime] = None, size=FULL) -> tuple[list[Image.Image], list[int]]:
+    """The screen as a looping GIF's frames and per-frame milliseconds. One still frame when
+    every task fits; otherwise rest, slide to the end, rest, and jump back to the start."""
+    now = now or _dt.datetime.now()
+    over = overflow(items, size)
+    if over <= 0:
+        return [render(items, now, size)], [REST_MS]
+    offsets = [0] + list(range(SCROLL_STEP, over, SCROLL_STEP)) + [over]
+    imgs = [render(items, now, size, offset=o) for o in offsets]
+    durs = [REST_MS] + [SCROLL_MS] * (len(offsets) - 2) + [REST_MS]
+    return imgs, durs
+
+
+def gif(items: list[dict], now: Optional[_dt.datetime] = None, size=FULL) -> Optional[bytes]:
+    """The looping GIF, or None when nothing needs to move."""
+    from .render import encode_gif
+    imgs, durs = frames(items, now, size)
+    return encode_gif(imgs, durs) if len(imgs) > 1 else None
+
+
+def render(items: list[dict], now: Optional[_dt.datetime] = None, size=FULL,
+           offset: Optional[int] = None) -> Image.Image:
+    """One frame. `offset` slides over-long tasks that many pixels left; None cuts them off."""
     w, h = normalise(size)
     now = now or _dt.datetime.now()
     if (w, h) != FULL:
-        return _render_sized(items, now, w, h)
+        return _render_sized(items, now, w, h, offset)
     img = Image.new("RGB", (SIZE, SIZE), BG)
     strip = _clock_strip(now)
     img.paste(strip, ((SIZE - strip.width) // 2, 1))
@@ -126,18 +185,14 @@ def render(items: list[dict], now: Optional[_dt.datetime] = None, size=FULL) -> 
             for xx in range(3, 6):                          # a filled box reads as ticked
                 for yy in range(1, 4):
                     px[(xx, y + yy)] = col
-        label = clean(it["text"])[:TEXT_CHARS]
-        TF.draw_text(img, TEXT_X, y, label, DONE_TEXT if done else (235, 235, 235))
-        if done:
-            for x in range(TEXT_X, min(SIZE - 1, TEXT_X + TF.text_width(label))):
-                px[(x, y + 2)] = DONE_TEXT
+        _draw_label(img, TEXT_X, y, SIZE - TEXT_X - 1, it, offset)
     hidden = len(rows) - VISIBLE
     if hidden > 0:
         TF.draw_text(img, SIZE - 1 - TF.text_width(f"+{hidden}"), 1, f"+{hidden}", MORE)
     return img
 
 
-def _render_sized(items: list[dict], now: _dt.datetime, w: int, h: int) -> Image.Image:
+def _render_sized(items: list[dict], now: _dt.datetime, w: int, h: int, offset: Optional[int]) -> Image.Image:
     g = _geometry(w, h)
     img = Image.new("RGB", (w, h), BG)
     px = img.load()
@@ -150,7 +205,6 @@ def _render_sized(items: list[dict], now: _dt.datetime, w: int, h: int) -> Image
         px[x, g["rule_y"]] = RULE
     rows = shown(items)
     n_vis = g["visible"]
-    chars = (w - g["text_x"] - 1) // TF.ADVANCE
     for n, it in enumerate(rows[:n_vis]):
         y, bx = g["top"] + n * g["row_h"], g["box_x"]
         done = bool(it.get("done"))
@@ -162,11 +216,7 @@ def _render_sized(items: list[dict], now: _dt.datetime, w: int, h: int) -> Image
             for xx in range(bx + 1, bx + 4):
                 for yy in range(1, 4):
                     px[(xx, y + yy)] = col
-        label = clean(it["text"])[:chars]
-        TF.draw_text(img, g["text_x"], y, label, DONE_TEXT if done else (235, 235, 235))
-        if done:
-            for x in range(g["text_x"], min(w - 1, g["text_x"] + TF.text_width(label))):
-                px[(x, y + 2)] = DONE_TEXT
+        _draw_label(img, g["text_x"], y, w - g["text_x"] - 1, it, offset)
     hidden = len(rows) - n_vis
     if hidden > 0:
         TF.draw_text(img, w - 1 - TF.text_width(f"+{hidden}"), 1, f"+{hidden}", MORE)
@@ -194,7 +244,12 @@ def install(app, sign, auto=None):
 
     async def draw():
         with labelled("to-do list"):
-            await sign.send_image(render(load()))
+            items = load()
+            moving = gif(items)
+            if moving:
+                await sign.send_gif(moving, render(items))
+            else:
+                await sign.send_image(render(items))
         sign.set_showing("todo", "to-do list")
         sign.resume_hint = {"kind": "todo", "name": "to-do list"}
 
@@ -269,6 +324,18 @@ def install(app, sign, auto=None):
         buf = io.BytesIO()
         img.save(buf, format="PNG")
         return Response(buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/todos/preview.gif")
+    async def todos_preview_gif(scale: int = 4):
+        """The frames the sign loops, so a long task slides in the preview too."""
+        import io
+        s = max(1, min(int(scale), 16))
+        imgs, durs = frames(load())
+        big = [f.resize((SIZE * s, SIZE * s), Image.Resampling.NEAREST) for f in imgs]
+        buf = io.BytesIO()
+        big[0].save(buf, format="GIF", save_all=True, append_images=big[1:], duration=durs, loop=0,
+                    disposal=2)
+        return Response(buf.getvalue(), media_type="image/gif", headers={"Cache-Control": "no-store"})
 
     @app.post("/api/todos/show")
     async def todos_show():

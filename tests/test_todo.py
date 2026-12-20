@@ -105,3 +105,88 @@ def test_show_refuses_a_display_that_is_not_64x64(app):
 def test_preview_png_is_served(app):
     st, body = asgi(app, "GET", "/api/todos/preview.png", query="scale=2")
     assert st == 200 and body[:8] == b"\x89PNG\r\n\x1a\n"
+
+
+# Intent (task ask): "rotate the task descriptions if the text doesn't fit for the display size";
+# short tasks stay still.
+LONG = "renew the car insurance before friday"      # 148 px of 3x5 glyphs; a row is 53 px
+
+
+def row_pixels(img, n, x0=T.TEXT_X):
+    y = T.LIST_TOP + n * T.ROW_H
+    return {(x, yy): img.getpixel((x, yy)) for x in range(x0, 64) for yy in range(y, y + 5)}
+
+
+def test_short_tasks_stay_still():
+    its = items("buy milk", "call mum")
+    imgs, durs = T.frames(its, NOW)
+    assert len(imgs) == 1 and T.gif(its, NOW) is None
+    assert imgs[0].tobytes() == T.render(its, NOW).tobytes()
+
+
+def test_a_long_task_slides_to_its_last_letter_and_back_to_the_start():
+    its = items(LONG, "short")
+    imgs, durs = T.frames(its, NOW)
+    assert len(imgs) > 3 and len(durs) == len(imgs)
+    assert durs[0] == durs[-1] == T.REST_MS and set(durs[1:-1]) == {T.SCROLL_MS}
+    assert imgs[0].tobytes() == T.render(its, NOW, offset=0).tobytes()
+    assert row_pixels(imgs[0], 0) != row_pixels(imgs[-1], 0)          # the long row moved
+    assert row_pixels(imgs[0], 1) == row_pixels(imgs[-1], 1)          # the short one did not
+    # last frame ends exactly on the final glyph: the text's right edge sits at the row's edge
+    last = row_pixels(imgs[-1], 0)
+    assert any(c != (0, 0, 0) for (x, _), c in last.items() if x == 62)
+
+
+def test_sliding_text_never_spills_onto_the_checkbox_or_the_clock():
+    imgs, _ = T.frames(items(LONG), NOW)
+    top = T.render(items(LONG), NOW)
+    for f in imgs:
+        assert lit(f, (0, T.LIST_TOP, T.TEXT_X, T.LIST_TOP + 5)) == lit(top, (0, T.LIST_TOP, T.TEXT_X, T.LIST_TOP + 5))
+        assert lit(f, (63, T.LIST_TOP, 64, T.LIST_TOP + 5)) == 0      # clipped at the row's right edge
+        assert f.crop((0, 0, 64, 13)).tobytes() == top.crop((0, 0, 64, 13)).tobytes()
+
+
+def test_done_strike_through_follows_the_slide():
+    imgs, _ = T.frames(items(LONG, done={0}), NOW)
+    y = T.LIST_TOP + 2
+    assert all(f.getpixel((T.TEXT_X + 10, y)) == T.DONE_TEXT for f in imgs)
+
+
+def test_without_an_offset_a_long_task_is_cut_at_the_row_edge_for_the_studio_widget():
+    img = T.render(items(LONG), NOW)
+    assert lit(img, (63, T.LIST_TOP, 64, T.LIST_TOP + 5)) == 0        # nothing touches the right edge
+    assert lit(img, (T.TEXT_X + 40, T.LIST_TOP, 62, T.LIST_TOP + 5)) > 0
+    assert T.render(items(LONG), NOW, size="small").size == (32, 32)
+
+
+def test_a_smaller_display_scrolls_for_its_own_width():
+    assert T.overflow(items("water the garden"), "full") > 0
+    assert T.overflow(items("water the garden"), "small") > T.overflow(items("water the garden"), "full")
+    assert T.overflow(items("hi"), "small") == 0
+
+
+def test_show_sends_a_gif_for_a_long_task_and_a_still_for_short_ones(app, monkeypatch):
+    gifs = []
+
+    async def fake_gif(data, first):
+        gifs.append((data, first.size))
+        app.state.sign.showing = None
+    monkeypatch.setattr(app.state.sign, "send_gif", fake_gif)
+    asgi(app, "POST", "/api/todos", {"text": "short"})
+    asgi(app, "POST", "/api/todos/show")
+    assert len(app.state.sent) == 1 and gifs == []
+    asgi(app, "POST", "/api/todos", {"text": LONG})
+    assert len(gifs) == 1 and gifs[0][0][:6] == b"GIF89a" and gifs[0][1] == (64, 64)
+    assert len(app.state.sent) == 1
+
+
+def test_preview_gif_animates_only_when_something_overflows(app):
+    from io import BytesIO
+    from PIL import Image
+    asgi(app, "POST", "/api/todos", {"text": "short"})
+    st, body = asgi(app, "GET", "/api/todos/preview.gif", query="scale=2")
+    assert st == 200 and Image.open(BytesIO(body)).n_frames == 1
+    asgi(app, "POST", "/api/todos", {"text": LONG})
+    st, body = asgi(app, "GET", "/api/todos/preview.gif", query="scale=2")
+    im = Image.open(BytesIO(body))
+    assert st == 200 and im.n_frames > 3 and im.size == (128, 128)
