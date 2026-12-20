@@ -22,6 +22,7 @@ import logging
 import math
 import os
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
@@ -248,7 +249,7 @@ def _num(x):
 
 # =================================================================== the feeds
 class NwsNow(Feed):
-    key, title, source = "wx_now", "Weather now", "NWS api.weather.gov (nearest station, US only)"
+    key, title, source = "wx_now", "Weather now", "NWS api.weather.gov (nearest station); Environment Canada for Canadian homes"
     poll_s = 600.0           # stations report hourly (+specials); NWS asks for modest polling
 
     @property
@@ -257,6 +258,8 @@ class NwsNow(Feed):
         return f"https://api.weather.gov/stations/{st}/observations/latest"
 
     def fetch(self):
+        if not PLACE.get("livedata_nws_station") and nws_point(self).get("ca"):
+            return ec_now(self)
         url = f"https://api.weather.gov/stations/{nws_station(self)}/observations/latest"
         p = self.get_json(url)["properties"]
         c = _num((p.get("temperature") or {}).get("value"))
@@ -284,11 +287,91 @@ def nws_point(feed: "Feed") -> dict:
     lat, lon = PLACE.require_home()
     k = (round(lat, 4), round(lon, 4))
     if k not in _POINTS:
-        pr = feed.get_json(f"https://api.weather.gov/points/{k[0]},{k[1]}")["properties"]
+        try:
+            pr = feed.get_json(f"https://api.weather.gov/points/{k[0]},{k[1]}")["properties"]
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            _POINTS[k] = {"ca": True}      # NWS covers the US only: 404 InvalidPoint elsewhere
+            return _POINTS[k]
         rel = ((pr.get("relativeLocation") or {}).get("properties") or {})
         _POINTS[k] = {"forecast": pr.get("forecast"), "stations": pr.get("observationStations"),
                       "state": rel.get("state") or "", "station": None}
     return _POINTS[k]
+
+
+def ec_city(feed: "Feed") -> dict:
+    """Properties of the Environment Canada city page nearest home, for homes NWS rejects."""
+    from .. import weather as W       # imported late: weather.py imports this module
+    lat, lon = PLACE.require_home()
+    d = W.SEARCH_DEG
+    q = f"?f=json&lang=en&limit=20&bbox={lon - d:.4f},{lat - d:.4f},{lon + d:.4f},{lat + d:.4f}"
+    feats = feed.get_json(W.API + q).get("features") or []
+    if not feats:
+        raise ValueError("no Environment Canada city near your home location (NWS covers the US only)")
+    return W.nearest(feats, lat, lon)["properties"]
+
+
+def _ec(node):
+    return node.get("en") if isinstance(node, dict) else node
+
+
+def _ec_val(node):
+    return _num(_ec(node.get("value"))) if isinstance(node, dict) else None
+
+
+def ec_now(feed: "Feed") -> dict:
+    p = ec_city(feed)
+    cc = p.get("currentConditions") or {}
+    c = _ec_val(cc.get("temperature"))
+    w = cc.get("wind") or {}
+    ws, wg = _ec_val(w.get("speed")), _ec_val(w.get("gust"))
+    pa = _ec_val(cc.get("pressure"))
+    rh = _ec_val(cc.get("relativeHumidity"))
+    hourly = ((p.get("hourlyForecastGroup") or {}).get("hourlyForecasts") or [{}])[0]
+    if c is None:
+        c = _ec_val(hourly.get("temperature"))
+    if c is None:
+        raise ValueError("Environment Canada has no temperature for this city right now")
+    return {"temp_f": round(c * 9 / 5 + 32), "desc": (_ec(cc.get("condition")) or _ec(hourly.get("condition")) or "").strip(),
+            "wind_mph": None if ws is None else round(ws / 1.609344),
+            "gust_mph": None if wg is None else round(wg / 1.609344),
+            "wind_dir": compass(_ec_val(w.get("bearing"))),
+            "rh": None if rh is None else round(rh),
+            "pressure_mb": None if pa is None else round(pa * 10),   # kPa -> mb
+            "night": False, "at": parse_iso(_ec(cc["timestamp"])) if cc.get("timestamp") else None}
+
+
+def ec_forecast(feed: "Feed") -> dict:
+    fcs = (ec_city(feed).get("forecastGroup") or {}).get("forecasts") or []
+    periods = []
+    for q in fcs[:6]:
+        t = ((q.get("temperatures") or {}).get("temperature") or [{}])[0]
+        name = _ec((q.get("period") or {}).get("textForecastName")) or ""
+        periods.append({"name": name, "temp": _ec_val(t), "unit": "C",
+                        "short": _ec((q.get("abbreviatedForecast") or {}).get("textSummary")) or "",
+                        "day": "night" not in name.lower() and "tonight" not in name.lower(),
+                        "wind": _ec((q.get("winds") or {}).get("textSummary")) or ""})
+    if not periods:
+        raise ValueError("forecast has no periods")
+    return {"periods": periods, "updated": None}
+
+
+_EC_SEVERITY = {"warning": "Severe", "watch": "Moderate", "advisory": "Minor", "statement": "Minor"}
+
+
+def ec_alerts(feed: "Feed") -> dict:
+    p = ec_city(feed)
+    alerts = []
+    for w in p.get("warnings") or []:
+        kind = (_ec(w.get("type")) or "").lower()
+        if kind == "ended":
+            continue
+        alerts.append({"event": _ec(w.get("description")) or "Alert", "severity": _EC_SEVERITY.get(kind, "Unknown"),
+                       "area": _ec(p.get("name")) or "", "ends": None})
+    order = {"Severe": 1, "Moderate": 2, "Minor": 3}
+    alerts.sort(key=lambda a: order.get(a["severity"], 9))
+    return {"alerts": alerts, "count": len(alerts)}
 
 
 def nws_station(feed: "Feed") -> str:
@@ -305,7 +388,7 @@ def nws_station(feed: "Feed") -> str:
 
 
 class NwsForecast(Feed):
-    key, title, source = "forecast", "Forecast", "NWS api.weather.gov (grid forecast, US only)"
+    key, title, source = "forecast", "Forecast", "NWS api.weather.gov (grid forecast); Environment Canada for Canadian homes"
     poll_s = 1800.0
 
     @property
@@ -314,7 +397,10 @@ class NwsForecast(Feed):
         return f"https://api.weather.gov/points/{h[0]},{h[1]}" if h else "https://api.weather.gov/points/(set home)"
 
     def fetch(self):
-        p = self.get_json(nws_point(self)["forecast"])["properties"]
+        pt_ = nws_point(self)
+        if pt_.get("ca"):
+            return ec_forecast(self)
+        p = self.get_json(pt_["forecast"])["properties"]
         periods = [{"name": q["name"], "temp": q.get("temperature"), "unit": q.get("temperatureUnit", "F"),
                     "short": q.get("shortForecast", ""), "day": bool(q.get("isDaytime")),
                     "wind": f"{q.get('windDirection', '')} {q.get('windSpeed', '')}".strip()}
@@ -325,7 +411,7 @@ class NwsForecast(Feed):
 
 
 class NwsAlerts(Feed):
-    key, title, source = "alerts", "Weather alerts", "NWS api.weather.gov (active alerts for your state, US only)"
+    key, title, source = "alerts", "Weather alerts", "NWS api.weather.gov (active alerts for your state); Environment Canada for Canadian homes"
     poll_s = 300.0
 
     def area(self) -> str:
@@ -338,6 +424,8 @@ class NwsAlerts(Feed):
         return f"https://api.weather.gov/alerts/active?area={a}"
 
     def fetch(self):
+        if not PLACE.get("livedata_alerts_area") and nws_point(self).get("ca"):
+            return ec_alerts(self)
         feats = self.get_json(f"https://api.weather.gov/alerts/active?area={self.area()}").get("features", [])
         order = {"Extreme": 0, "Severe": 1, "Moderate": 2, "Minor": 3}
         alerts = []

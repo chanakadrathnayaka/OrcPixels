@@ -180,3 +180,112 @@ def test_routes_report_the_reading_and_preview_each_look(monkeypatch):
     assert st == 200 and Image.open(io.BytesIO(gif)).size == (128, 128)
     st, _ = asgi(app, "GET", "/api/weather/preview.gif", query="condition=hail")
     assert st == 422
+
+
+# ---- Live Weather now / Forecast / Alerts for Canadian homes (ORCP-28: NWS 404s outside the US)
+import urllib.error
+
+from orcpixels.sources import livefeeds as LF
+
+EC_CITY = {"name": {"en": "West Vancouver"},
+           "currentConditions": {"temperature": {"value": {"en": 3.8}}, "condition": {"en": "Light rain"},
+                                 "relativeHumidity": {"value": {"en": 100}},
+                                 "wind": {"speed": {"value": {"en": 16}}, "bearing": {"value": {"en": 90}}},
+                                 "pressure": {"value": {"en": 101.3}}},
+           "forecastGroup": {"forecasts": [
+               {"period": {"textForecastName": {"en": "Tonight"}},
+                "abbreviatedForecast": {"textSummary": {"en": "Chance of showers"}},
+                "temperatures": {"temperature": [{"value": {"en": 2}}]},
+                "winds": {"textSummary": {"en": "Wind east 20 km/h."}}},
+               {"period": {"textForecastName": {"en": "Sunday"}},
+                "abbreviatedForecast": {"textSummary": {"en": "Cloudy"}},
+                "temperatures": {"temperature": [{"value": {"en": 6}}]}, "winds": {}}]},
+           "warnings": [{"type": {"en": "warning"}, "description": {"en": "Rainfall Warning"}},
+                        {"type": {"en": "ended"}, "description": {"en": "Wind Warning"}}]}
+
+
+@pytest.fixture
+def canadian_home(monkeypatch):
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lat", 49.327)
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lon", -123.16)
+    monkeypatch.setitem(PLACE.OVERRIDE, "livedata_nws_station", "")   # the suite's sample US station
+    monkeypatch.setitem(PLACE.OVERRIDE, "livedata_alerts_area", "")
+    urls = []
+
+    def http(url, headers, timeout):
+        urls.append(url)
+        if "api.weather.gov" in url:
+            raise urllib.error.HTTPError(url, 404, "InvalidPoint", {}, None)
+        feat = {"geometry": {"coordinates": [-123.16, 49.33]}, "properties": EC_CITY}
+        return json.dumps({"features": [feat]}).encode()
+    monkeypatch.setattr(LF, "HTTP", http)
+    return urls
+
+
+def test_live_weather_now_uses_environment_canada_for_a_canadian_home(canadian_home):
+    v = LF.NwsNow().fetch()
+    assert v["temp_f"] == 39 and v["desc"] == "Light rain" and v["rh"] == 100
+    assert v["wind_mph"] == 10 and v["wind_dir"] == "E" and v["pressure_mb"] == 1013
+
+
+def test_live_forecast_uses_environment_canada_for_a_canadian_home(canadian_home):
+    v = LF.NwsForecast().fetch()
+    assert [(p["name"], p["temp"], p["unit"], p["day"]) for p in v["periods"]] == [
+        ("Tonight", 2, "C", False), ("Sunday", 6, "C", True)]
+    assert v["periods"][0]["short"] == "Chance of showers"
+
+
+def test_live_alerts_use_environment_canada_and_skip_ended_warnings(canadian_home):
+    v = LF.NwsAlerts().fetch()
+    assert v["count"] == 1 and v["alerts"][0]["event"] == "Rainfall Warning"
+    assert v["alerts"][0]["severity"] == "Severe"
+
+
+def test_nws_is_asked_once_per_canadian_home(canadian_home):
+    LF.NwsNow().fetch()
+    LF.NwsForecast().fetch()
+    assert sum("api.weather.gov" in u for u in canadian_home) == 1
+
+
+def test_nws_errors_other_than_not_found_still_fail(monkeypatch):
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lat", 45.5)
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lon", -122.6)
+
+    def http(url, headers, timeout):
+        raise urllib.error.HTTPError(url, 503, "down", {}, None)
+    monkeypatch.setattr(LF, "HTTP", http)
+    with pytest.raises(urllib.error.HTTPError):
+        LF.NwsForecast().fetch()
+
+
+def test_show_weather_without_a_home_is_409_with_plain_words(monkeypatch):
+    from orcpixels.web import create_app
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lat", None)
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lon", None)
+    app = create_app(address=None)
+    app.state.weather.sign.state.width = app.state.weather.sign.state.height = 64
+    st, r = asgi(app, "POST", "/api/weather/show")
+    assert st == 409 and "home location" in r["detail"]
+
+
+def test_a_fresh_install_defaults_home_to_kamloops_and_a_saved_home_wins(monkeypatch, tmp_path):
+    from orcpixels import settings as S
+    monkeypatch.setattr(S, "PATH", tmp_path / "settings.json")
+    monkeypatch.setattr(PLACE, "OVERRIDE", {})
+    assert PLACE.home() == (50.67, -120.33) and PLACE.home_tag() == "KAMLOO"
+    (tmp_path / "settings.json").write_text('{"home_lat": 49.327, "home_lon": -123.16}')
+    assert PLACE.home() == (49.327, -123.16)
+
+
+def test_kamloops_default_finds_its_environment_canada_city_page(monkeypatch):
+    kamloops = {"geometry": {"coordinates": [-120.35, 50.68]}, "properties": {**EC_CITY, "name": {"en": "Kamloops"}}}
+    urls = []
+
+    def http(url, headers, timeout):
+        urls.append(url)
+        return json.dumps({"features": [kamloops]}).encode()
+    monkeypatch.setattr(W.LF, "HTTP", http)
+    monkeypatch.setattr(PLACE, "OVERRIDE", {})
+    monkeypatch.setattr(PLACE, "get", lambda k: PLACE.DEFAULTS.get(k))
+    assert W.EcNow().fetch()["name"] == "Kamloops"
+    assert "bbox=-120.6300,50.3700,-120.0300,50.9700" in urls[0]
