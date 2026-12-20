@@ -6,7 +6,7 @@ from typing import Callable, Optional
 
 from PIL import Image
 
-from . import catclock, dayarc, glass, hearth, moonpage, nook, terrarium
+from . import catclock, dayarc, glass, hearth, moonpage, nook, outdoor, terrarium
 from .canvas import Canvas
 from .scene import Scene
 
@@ -32,6 +32,8 @@ LOOKS: dict[str, Look] = {lk.id: lk for lk in (
     Look("hearth", "Hearth", "clock", hearth.PALETTE, 1, 1000, hearth.draw),
     Look("arc", "Day arc", "clock", dayarc.PALETTE, 1, 1000, dayarc.draw),
     Look("moon", "Moon page", "calendar", moonpage.PALETTE, 1, 1000, moonpage.draw),
+    *(Look(i, outdoor.NAMES[i], "weather", outdoor.PALETTES[i], outdoor.FRAMES[i], outdoor.FRAME_MS, outdoor.DRAW[i])
+      for i in outdoor.FRAMES),
 )}
 
 

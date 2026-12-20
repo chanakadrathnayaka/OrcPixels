@@ -58,7 +58,8 @@ def test_the_references_cover_every_sky_the_two_looks_draw():
     seen = {(c["look"], c["condition"]) for c in CASES}
     for cond in ("sunny", "clear night", "partly cloudy", "cloudy", "rain", "snow", "thunderstorm"):
         assert ("glass", cond) in seen
-    assert {c["look"] for c in CASES} == set(LOOKS.LOOKS)
+    # the outdoor scenes keep their references in tests/test_outdoor_looks.py
+    assert {c["look"] for c in CASES} == set(LOOKS.LOOKS) - {"hills", "forest", "town", "lake", "beach"}
     for look in ("nook", "jar"):
         for cond in ("sunny", "clear night", "partly cloudy", "cloudy", "rain", "snow", "thunderstorm"):
             assert (look, cond) in seen
@@ -327,9 +328,9 @@ def test_looped_snow_drifts_a_pixel_a_frame_and_jumps_back_once_a_loop():
 
 # ---- the registry
 def test_registry_lists_classic_first_and_each_look_on_its_screen():
-    assert LOOKS.ids("weather") == ["classic", "glass", "nook", "jar"]
+    assert LOOKS.ids("weather") == ["classic", "glass", "nook", "jar", "hills", "forest", "town", "lake", "beach"]
     assert LOOKS.ids("clock") == ["classic", "cat", "hearth", "arc"]
-    assert [x["name"] for x in LOOKS.listing("weather")] == ["Classic", "Glass forecast", "Window nook", "Terrarium"]
+    assert [x["name"] for x in LOOKS.listing("weather")] == ["Classic", "Glass forecast", "Window nook", "Terrarium", "Meadow hills", "Pine hollow", "Lamplight lane", "Still lake", "Shoreline"]
     assert [x["name"] for x in LOOKS.listing("clock")] == ["Classic", "Nap cat clock", "Hearth", "Day arc"]
     assert LOOKS.ids("calendar") == ["classic", "moon"]
     assert LOOKS.listing("calendar")[1] == {"id": "moon", "name": "Moon page"}
