@@ -515,7 +515,8 @@ def test_a_look_change_is_sent_once_even_when_the_loop_wakes_during_the_send(set
 
     async def go():
         sign = SlowSign()
-        eng = W.WeatherEngine(sign, FakeAuto(), lambda: [], feed=StubFeed())
+        noon = dt.datetime(2026, 12, 20, 20, 0, tzinfo=dt.timezone.utc).timestamp()
+        eng = W.WeatherEngine(sign, FakeAuto(), lambda: [], feed=StubFeed(), clock=lambda: noon)
         await eng.start()
         sign.resume_hint = eng.hint
         await eng.set_look("glass")
