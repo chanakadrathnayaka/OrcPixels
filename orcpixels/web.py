@@ -208,6 +208,8 @@ def create_app(address: str | None = None, display: dict | None = None,
             await app.state.todo_redraw()
         elif hint.get("kind") == "calendar":
             app.state.calendar.resend = True       # its loop redraws within a second
+        elif hint.get("kind") == "stage":
+            app.state.stage.resend = True          # its loop redraws within a second
         log.info("resumed %s %s after reconnect", hint.get("kind"), hint.get("name"))
 
     async def resume_when_idle() -> str:
@@ -304,6 +306,8 @@ def create_app(address: str | None = None, display: dict | None = None,
     _install_weather(app, sign, auto, lambda: list(_engines))
     from .calendar_screen import install as _install_calendar  # calendar of days screen
     _install_calendar(app, sign, auto, lambda: list(_engines))
+    from .stage import install as _install_stage         # scenes of widgets, rotated on the sign
+    _install_stage(app, sign, auto, lambda: list(_engines))
     from .ai_status import install as _install_ai     # AI status + buddy (the Auto status provider)
     _install_ai(app, sign, auto)
     from .playlist import install as _install_playlist   # on-device playlists (slots + 0x8008)
