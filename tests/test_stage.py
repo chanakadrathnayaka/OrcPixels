@@ -285,3 +285,24 @@ def test_a_send_that_takes_the_sign_while_the_stage_gathers_data_is_not_overwrit
     rig.eng.gather = slow_gather
     rig.run(rig.eng.step())
     assert len(rig.sign.sent) == 1 and rig.sign.resume_hint == {"kind": "image"}
+
+
+def test_start_can_begin_at_a_chosen_scene_and_rejects_one_that_is_not_saved():
+    """Studio page 'Show now' on a scene starts the rotation there."""
+    class Auto(FakeAuto):
+        async def stop(self):
+            pass
+
+    rig = Rig(scenes("full", "four-small", "two-wide"))
+    rig.eng.auto = Auto()
+
+    async def go():
+        await rig.eng.start(2)
+        shown = rig.eng.index, rig.sign.sent[-1][1]
+        with pytest.raises(ValueError, match="no such scene"):
+            await rig.eng.start(3)
+        await rig.eng.stop()
+        return shown
+    index, sent = asyncio.run(go())
+    assert index == 2
+    assert sent == ST.compose(ST.load().scenes[2], rig.d).tobytes()

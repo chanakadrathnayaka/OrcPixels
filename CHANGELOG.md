@@ -5,7 +5,7 @@
 ### New web UI
 - **A simpler page.** The web UI is rebuilt (Vite + TypeScript + Preact, bundle committed in `orcpixels/static/`) with three tabs: Home, Menu and Settings.
 - **Controls always in reach.** A dock keeps power, brightness and the connection button on every screen. Tabs sit at the bottom on a phone and in a left rail on a wide window.
-- **Menu.** Tiles for Text, Clock and To-do. Animations, Images, Calendar and Studio show as coming later; the built-in animations and images are not offered.
+- **Menu.** Tiles for Text, Clock and To-do. Animations and Images show as coming later; the built-in animations and images are not offered.
 - **Text with font and size.** The Text screen adds a font (Classic or Tiny) and a size to the colour, with a preview of the exact frame sent.
 - **Follows your system.** Light or dark, neutral and quiet.
 - **64x64 displays only.** On another size the page says so and sends nothing.
@@ -14,7 +14,8 @@
 - **Weather screen.** Menu > Weather draws Environment Canada's current conditions (api.weather.gc.ca, Canada only) on the sign as a looping animation: sunny, clear night, partly cloudy, cloudy, fog, rain, thunderstorm or snow, with the place name, temperature and feels like. It updates itself when the weather changes. The preview can show each look.
 - **Calendar screen.** Menu > Calendar draws the current month on the sign as a plain calendar of days with today boxed. It reads no calendar account or link and shows no appointments or events; it redraws when the date changes.
 - **Widget sizes.** The clock, to-do, weather and calendar drawings can now also be made at 32x32, 64x32 and 32x64 (in code: `render(..., size=)`), using the 3x5 font; the 64x64 pictures are unchanged. Smaller weather widgets are still pictures. Nothing on the page uses them yet; scenes built from them come next.
-- **Stage engine.** `/api/stage` saves scenes (one of eight layouts: full, two wide, two tall, wide or tall plus two small in either order, four small; a clock, to-do, weather or calendar widget in each slot), draws each as one 64x64 picture and rotates them on the sign every 10 to 600 seconds (default 30). It redraws when the clock minute or a widget's data changes and stops by itself when anything else is sent to the sign. Only a one-widget full-size weather scene animates. The Menu page for it comes next.
+- **Stage engine.** `/api/stage` saves scenes (one of eight layouts: full, two wide, two tall, wide or tall plus two small in either order, four small; a clock, to-do, weather or calendar widget in each slot), draws each as one 64x64 picture and rotates them on the sign every 10 to 600 seconds (default 30). It redraws when the clock minute or a widget's data changes and stops by itself when anything else is sent to the sign. Only a one-widget full-size weather scene animates. `/api/stage/start?scene=N` begins at scene N.
+- **Studio page.** Menu > Studio turns rotation on or off, sets how long each scene stays (10 to 600 seconds), and lists the scenes with a picture of each. Per scene you pick one of eight layouts, a widget for each slot, Show now (starts rotation at that scene), Move up, Move down or Delete. Edits save as you make them.
 - **Kept:** now showing, text, Live Data (with weather on Home), OrcSDR Live and connection, displays, home location, updates.
 - **Gone from the page:** presets, playlists, the converter and the image creator. Their API routes stay.
 - **Brightness schedule.** Settings sets a day and a night brightness with a start time each, at local time, with an "Also on weekends" toggle. The level is sent when day or night starts while OrcPixels runs; a manual change holds until the next start.
