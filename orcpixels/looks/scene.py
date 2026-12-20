@@ -62,11 +62,14 @@ def for_reading(reading: dict, now: dt.datetime) -> Scene:
     return Scene(h=design_hour(slot), condition=reading["condition"], t=reading["temp_c"],
                  feels=reading.get("feels_c"), high=reading.get("high_c"), low=reading.get("low_c"),
                  hourly=[(x.get("temp_c"), x.get("condition")) for x in hourly] if hourly else None,
-                 phase=moon_phase_now(now), hour=now.hour, minute=now.minute)
+                 phase=moon_phase_now(slot), hour=now.hour, minute=now.minute)
 
 
 def for_clock(now: dt.datetime, condition: str, h24: bool, show_date: bool) -> Scene:
-    """The scene for a clock look: the sky follows the minute, `condition` only tints it."""
+    """The scene for a clock look: the sky and moon are taken at the start of the minute (the clock is
+    one still picture a minute, and the stage re-sends whenever its picture changes), `condition` only
+    tints it."""
+    now = now.replace(second=0, microsecond=0)
     return Scene(h=design_hour(now), condition=condition, t=0, phase=moon_phase_now(now), hour=now.hour,
                  minute=now.minute, h24=h24, date=f"{now.strftime('%a').upper()} {now.day} {now.strftime('%b').upper()}"
                  if show_date else None)

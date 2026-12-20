@@ -1,5 +1,5 @@
 """Skies for the looks: colour keys by hour, stars, clouds, sun and moon, ported from the
-ORCP-49 and ORCP-50 design cards.
+design card scripts in tests/fixtures/looks/.
 
 `h` throughout is the design hour: the cards put dawn at 7:00 and dusk at 18:00. SkyClock maps
 the real local time onto it so the design's dawn lands on the home's sunrise and its dusk on

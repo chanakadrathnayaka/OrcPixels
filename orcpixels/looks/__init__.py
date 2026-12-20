@@ -1,5 +1,5 @@
 """Looks: 64x64 designs the weather screen and the clock face can draw instead of their classic
-drawing. They are drawn in code from the kept ORCP-49 and ORCP-50 design cards; no stored
+drawing. They are ported from the design card scripts in tests/fixtures/looks/ (cozy_card.js, outdoor_card.js); no stored
 pictures or animations.
 
 A look is registered once (registry.py) with its id, name, screen, palette, frame count, frame

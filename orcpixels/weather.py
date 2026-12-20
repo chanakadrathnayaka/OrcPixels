@@ -401,7 +401,7 @@ def render(reading: dict, frame: int = 0, size=FULL, look: Optional[str] = None,
         return _render_sized(reading, w, h)
     lf = _look_frames(reading, look, now)
     if lf is not None:
-        return LOOKS.render_scene(lf[0], lf[1], frame)
+        return LOOKS.render_scene(lf[0], lf[1], frame % lf[0].frames)
     img = Image.new("RGB", SIZE, (0, 0, 0))
     d = ImageDraw.Draw(img)
     f = frame % FRAMES
@@ -476,6 +476,7 @@ class WeatherEngine:
         self.resend = False
         self.error: Optional[str] = None
         self.shown: Optional[tuple] = None
+        self.send_lock = asyncio.Lock()
 
     @property
     def running(self) -> bool:
@@ -537,12 +538,15 @@ class WeatherEngine:
         if not self.sign.connected:
             self.resend = True
             return
-        try:
-            await self._show()
-            self.error = None
-        except Exception as e:  # noqa: BLE001
-            self.error = f"{type(e).__name__}: {e}"[:200]
-            self.resend = True
+        from .activity import labelled
+        async with self.send_lock:
+            try:
+                with labelled("weather"):
+                    await self._show()
+                self.error = None
+            except Exception as e:  # noqa: BLE001
+                self.error = f"{type(e).__name__}: {e}"[:200]
+                self.resend = True
 
     async def _loop(self) -> None:
         while True:
@@ -554,20 +558,23 @@ class WeatherEngine:
             r = self.reading()
             if r is None:
                 continue
-            if not (self.stale(r) or self.resend):
-                continue
-            if not self.sign.connected:
-                self.resend = True          # redraw as soon as the link is back
-                continue
-            try:
-                await self._show()
-                self.error = None
-            except asyncio.CancelledError:
-                raise
-            except Exception as e:  # noqa: BLE001
-                self.error = f"{type(e).__name__}: {e}"[:200]
-                log.warning("weather send failed: %s", e)
-                self.resend = True
+            # One send at a time, and the check is made inside the lock: a send that set_look had
+            # in flight must be seen as done, or the same GIF would be queued again behind it.
+            async with self.send_lock:
+                if not (self.stale(r) or self.resend):
+                    continue
+                if not self.sign.connected:
+                    self.resend = True          # redraw as soon as the link is back
+                    continue
+                try:
+                    await self._show()
+                    self.error = None
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    self.error = f"{type(e).__name__}: {e}"[:200]
+                    log.warning("weather send failed: %s", e)
+                    self.resend = True
 
 
 def install(app, sign, auto, live_engines) -> WeatherEngine:

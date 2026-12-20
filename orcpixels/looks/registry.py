@@ -47,8 +47,9 @@ def listing(screen: str) -> list[dict]:
 
 
 def render_scene(look: Look, scene: Scene, frame: int = 0) -> Image.Image:
-    """One frame of a look. The frame is not wrapped: a look's motion repeats by itself after
-    `frames`, which the loop test checks."""
+    """One frame of a look. The frame is not wrapped here, so the loop test can draw frame
+    `frames` and compare it with frame 0; callers that take a frame from outside wrap it
+    (`frame % look.frames`)."""
     c = Canvas()
     look.draw(c, scene, frame)
     return c.image()

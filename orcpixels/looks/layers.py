@@ -1,7 +1,8 @@
 """Weather in front of a scene: rain, snow, fog, ported from the design cards.
 
-Falling rain and snow repeat after one loop when their fall per frame times the loop equals the
-height they wrap at, so loops pass `loop` and the wrap height is split into whole steps.
+Falling rain repeats after one loop when its fall per frame times the loop equals the height it
+wraps at, so loops pass `loop` and the wrap height is split into whole steps. Snow closes its loop
+another way (see `snow`).
 """
 from __future__ import annotations
 
@@ -28,13 +29,17 @@ def rain(c: Canvas, x0: int, y0: int, x1: int, y1: int, f: int, n: int, col: str
 
 def snow(c: Canvas, x0: int, y0: int, x1: int, y1: int, f: int, n: int, col: str,
          loop: Optional[int] = None) -> None:
-    """Flakes that fall half a pixel a frame (card), or, in a loop, a whole number of pixels per
-    frame covering the wrap height `y1 - y0 + 2` in `loop` frames, swaying once round."""
+    """Flakes that fall half a pixel a frame (card). In a loop each falls one pixel a frame and,
+    once per loop at a frame of its own, reappears `loop` pixels higher, so every flake is back
+    where it started at frame `loop` (a seamless loop, with snow that drifts rather than streaks
+    like the rain), swaying once round."""
     span = y1 - y0 + 2
-    if loop is not None and span % loop:
-        raise ValueError(f"snow over {span} px cannot loop in {loop} frames")
     for i in range(n):
-        drop = math.floor(f / 2) if loop is None else f * (span // loop)
+        if loop is None:
+            drop = math.floor(f / 2)
+        else:
+            g = f % loop
+            drop = g if g <= i % loop else g - loop
         y = y0 + ((math.floor(rnd(i + 5) * span) + drop) % span)
         phase = (f + i * 7) / 6 if loop is None else i * 7 / 6 + 2 * math.pi * f / loop
         x = x0 + math.floor(rnd(i + 23) * (x1 - x0 + 1)) + jsround(math.sin(phase))

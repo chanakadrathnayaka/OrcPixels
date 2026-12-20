@@ -1,4 +1,4 @@
-"""A 64x64 drawing surface ported from the kept design cards (ORCP-49 and ORCP-50).
+"""A 64x64 drawing surface ported from the design card scripts in tests/fixtures/looks/.
 
 The cards draw with a handful of primitives (clipped pixel writes, colour mixes, 4x4 Bayer
 dithered gradients, rectangles and discs) and a 3x5 font. They are ported one for one, down

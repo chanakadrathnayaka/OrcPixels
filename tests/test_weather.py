@@ -475,7 +475,13 @@ def test_choosing_a_look_with_the_screen_off_only_saves_it(settings_file):
     asyncio.run(go())
 
 
-def test_a_look_chosen_while_the_link_is_down_is_resent_when_it_returns(settings_file):
+def test_a_look_chosen_while_the_link_is_down_is_resent_when_it_returns(settings_file, monkeypatch):
+    real_sleep = asyncio.sleep
+
+    async def quick(d, *a):
+        await real_sleep(0.02 if d in (1.0, 30.0) else d)
+    monkeypatch.setattr(W.asyncio, "sleep", quick)
+
     async def go():
         sign = FakeSign()
         eng = W.WeatherEngine(sign, FakeAuto(), lambda: [], feed=StubFeed())
@@ -484,6 +490,37 @@ def test_a_look_chosen_while_the_link_is_down_is_resent_when_it_returns(settings
         sign.connected = False
         await eng.set_look("glass")
         assert len(sign.sent) == 1 and eng.resend and W.load_look() == "glass"
+        sign.connected = True
+        for _ in range(100):
+            if len(sign.sent) == 2:
+                break
+            await real_sleep(0.02)
+        assert len(sign.sent) == 2 and Image.open(io.BytesIO(sign.sent[1])).n_frames == LOOKS.LOOKS["glass"].frames
+        await eng.stop()
+    asyncio.run(go())
+
+
+def test_a_look_change_is_sent_once_even_when_the_loop_wakes_during_the_send(settings_file, monkeypatch):
+    """The send takes about 12 s on a real sign; the 30 s loop must not queue the same GIF behind it."""
+    real_sleep = asyncio.sleep
+
+    async def quick(d, *a):
+        await real_sleep(0.02 if d == 30.0 else d)
+    monkeypatch.setattr(W.asyncio, "sleep", quick)
+
+    class SlowSign(FakeSign):
+        async def send_gif(self, gif, first):
+            await real_sleep(0.3)
+            await super().send_gif(gif, first)
+
+    async def go():
+        sign = SlowSign()
+        eng = W.WeatherEngine(sign, FakeAuto(), lambda: [], feed=StubFeed())
+        await eng.start()
+        sign.resume_hint = eng.hint
+        await eng.set_look("glass")
+        await real_sleep(0.8)                              # the loop wakes many times meanwhile
+        assert len(sign.sent) == 2
         await eng.stop()
     asyncio.run(go())
 
@@ -506,6 +543,9 @@ def test_routes_list_the_looks_save_one_and_preview_it(settings_file):
     assert Image.open(io.BytesIO(classic)).tobytes() == W.render({**feed.value, "condition": "rain"}).tobytes()
     st, big = asgi(app, "GET", "/api/weather/preview.png", query="scale=3&look=glass&frame=2")
     assert st == 200 and Image.open(io.BytesIO(big)).size == (192, 192)
+    n = LOOKS.LOOKS["glass"].frames
+    again = asgi(app, "GET", "/api/weather/preview.png", query="scale=3&look=glass&frame=%d" % (n + 2))[1]
+    assert again == big                                  # a frame past the loop wraps, as classic does
     st, gif = asgi(app, "GET", "/api/weather/preview.gif", query="scale=1&look=glass")
     assert st == 200 and Image.open(io.BytesIO(gif)).n_frames == LOOKS.LOOKS["glass"].frames
     for q in ("look=nope", "condition=hail"):

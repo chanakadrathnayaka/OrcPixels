@@ -1,4 +1,4 @@
-"""Nap cat clock (ORCP-49): big soft-cornered digits over a rooftop skyline with a cat asleep
+"""Nap cat clock (cozy_card.js): big soft-cornered digits over a rooftop skyline with a cat asleep
 on the last digit. The sky follows the real hour; the weather only tints it."""
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""The hour-and-weather shading of the outdoor design cards (ORCP-50).
+"""The hour-and-weather shading of the outdoor design card (outdoor_card.js).
 
 One rule tints every scene colour: towards blue at night, peach at dusk and dawn, grey when
 overcast. Lamps and windows skip it so they glow. The outdoor scenes call `shade` for each

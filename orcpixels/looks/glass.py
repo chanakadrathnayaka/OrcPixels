@@ -1,4 +1,4 @@
-"""Glass forecast (ORCP-49): a full-bleed sky behind a frosted panel with the temperature, the
+"""Glass forecast (cozy_card.js): a full-bleed sky behind a frosted panel with the temperature, the
 condition, today's high and low and the next four hours."""
 from __future__ import annotations
 
@@ -63,7 +63,7 @@ def draw(c: Canvas, s: Scene, f: int = 0) -> None:
     c.text(s.word, 36, 29, ink)
     hilo = _hilo(s, 26)
     if hilo:
-        c.text(hilo, 36, 36, sub)
+        c.text(hilo, min(36, 62 - text_w(hilo)), 36, sub)   # the panel ends at column 61
     if s.hourly is None:
         return
     for x in range(6, 58, 2):

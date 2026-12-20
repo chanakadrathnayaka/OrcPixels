@@ -75,10 +75,14 @@ def test_every_weather_look_fits_one_send_and_loops_without_a_seam(look, cond, h
 
 
 def test_the_loop_check_can_fail():
-    """A motion that does not repeat on the loop length is caught by the seam comparison."""
-    s = Scene(h=17.75, condition="rain", t=1, feels=0, high=2, low=-1, hourly=HOURLY, phase=0.5)
-    glass = LOOKS.LOOKS["glass"]
-    assert render_scene(glass, s, glass.frames // 2).tobytes() != render_scene(glass, s, 0).tobytes()
+    """The seam comparison catches a motion drawn with the wrong loop length: a cloud sky looped in 5
+    frames does not close at frame 8, one looped in 8 does."""
+    def sky_at(f, loop):
+        c = CV.Canvas()
+        sky.sky(c, (0, 0, 63, 63), 12, "cloud", f, cx=44, cy=11, cs=30, phase=0.5, loop=loop)
+        return c.image().tobytes()
+    assert sky_at(8, 8) == sky_at(0, 8)
+    assert sky_at(8, 5) != sky_at(0, 5)
 
 
 # ---- text stays on the screen
@@ -105,6 +109,18 @@ def test_the_widest_readouts_are_the_ones_tried():
     LOOKS.LOOKS["glass"].draw(c, s, 0)
     assert c.text_off_canvas == 0
     assert CV.text_w("H40 L-30") > 26 > CV.text_w("40/-30")        # why the glass panel squeezes it
+
+
+def test_the_high_and_low_stay_inside_the_frosted_panel():
+    """Two negative two-digit values squeeze to '-10/-15', 27 px wide: it must not reach the
+    panel (last column x=61), which the canvas-bounds check cannot see."""
+    sub = CV.hx("#1f4256")                              # the day colour of the high/low line
+    for high in (-30, -10, -9, 9, 40):
+        for low in (-30, -15, -10, 0, 9):
+            s = Scene(h=12, condition="sunny", t=0, feels=0, high=high, low=low, hourly=None, phase=0.5)
+            img = render_scene(LOOKS.LOOKS["glass"], s, 0)
+            cols = [x for x in range(64) for y in range(36, 41) if img.getpixel((x, y)) == sub]
+            assert cols and max(cols) <= 61, (high, low, max(cols, default=None))
 
 
 @pytest.mark.parametrize("h24", [True, False])
@@ -276,13 +292,29 @@ def test_outdoor_shading_tints_by_the_hour_and_the_weather():
     assert shading.shade("#ffffff", shading.env(12, "cloud")) != "#ffffff"
 
 
-def test_rain_and_snow_refuse_a_loop_that_does_not_divide_their_fall():
+def test_rain_refuses_a_loop_that_does_not_divide_its_fall():
     from orcpixels.looks import layers
-    c = CV.Canvas()
     with pytest.raises(ValueError):
-        layers.rain(c, 0, 19, 63, 63, 0, 10, "#fff", "#fff", loop=7)
-    with pytest.raises(ValueError):
-        layers.snow(c, 0, 17, 63, 63, 0, 10, "#ffffff", loop=7)
+        layers.rain(CV.Canvas(), 0, 19, 63, 63, 0, 10, "#fff", "#fff", loop=7)
+
+
+def test_looped_snow_drifts_a_pixel_a_frame_and_jumps_back_once_a_loop():
+    """Captain's choice for snow: gentle, flakes drifting slowly and reappearing higher once a loop,
+    not the rain's 6 px a frame."""
+    from orcpixels.looks import layers
+    loop = LOOKS.LOOKS["glass"].frames
+
+    def ys(i_flakes, f):
+        c = CV.Canvas()
+        layers.snow(c, 0, 17, 63, 63, f, i_flakes, "#ffffff", loop=loop)
+        img = c.image()
+        return sorted(y for x in range(64) for y in range(64) if img.getpixel((x, y)) == (255, 255, 255))
+    for n in (1, 3):
+        assert ys(n, loop) == ys(n, 0)                                    # the loop closes
+    span = 63 - 17 + 2
+    one = [ys(1, f)[0] for f in range(loop + 1)]
+    steps = [(b - a) % span for a, b in zip(one, one[1:])]
+    assert sorted(steps)[:-1] == [1] * (loop - 1) and sorted(steps)[-1] == span - (loop - 1)
 
 
 # ---- the registry
@@ -311,3 +343,22 @@ def test_a_weather_look_takes_its_sky_at_the_quarter_hour(monkeypatch):
     r = {"temp_c": 4, "feels_c": -2, "condition": "rain", "name": "X", "high_c": 6, "low_c": 0, "hourly": None}
     at = lambda h, m: W.render(r, 0, look="glass", now=dt.datetime(2026, 12, 20, h, m)).tobytes()
     assert at(17, 31) == at(17, 44) and at(17, 44) != at(17, 46)
+
+
+def test_a_clock_look_takes_its_sky_at_the_start_of_the_minute():
+    """Still: one picture a minute (the captain's saved answer). A sky taken by the second would
+    change the picture mid-minute, and the stage re-sends whenever its picture changes."""
+    from orcpixels.looks.scene import for_clock, for_reading
+    PLACE.OVERRIDE.update(home_lat=49.327, home_lon=-123.16)
+    try:
+        for start in (dt.datetime(2026, 12, 20, 7, 40), dt.datetime(2026, 12, 20, 16, 20)):
+            a, b = for_clock(start.replace(second=1), "sunny", True, True), for_clock(start.replace(second=59), "sunny", True, True)
+            assert (a.h, a.phase) == (b.h, b.phase)
+            assert render_scene(LOOKS.LOOKS["cat"], a).tobytes() == render_scene(LOOKS.LOOKS["cat"], b).tobytes()
+        r = {"condition": "sunny", "temp_c": 1, "feels_c": 0}
+        x = for_reading(r, dt.datetime(2026, 12, 20, 17, 31, 5))
+        y = for_reading(r, dt.datetime(2026, 12, 20, 17, 44, 55))
+        assert (x.h, x.phase) == (y.h, y.phase)
+    finally:
+        for k in ("home_lat", "home_lon"):
+            PLACE.OVERRIDE.pop(k, None)
