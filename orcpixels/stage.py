@@ -119,7 +119,7 @@ def _no_data(size: tuple[int, int], label: str) -> Image.Image:
 def draw_widget(name: str, size: str, data: dict) -> Image.Image:
     """One widget at one size. `data` carries what the widgets read: now (a datetime in the
     display's zone), epoch (seconds, what the calendar draws), face (clockface.FaceConfig),
-    face_weather, reading (weather), weather_look (the saved weather look; none draws classic) and todos."""
+    face_weather, reading (weather), weather_look and calendar_look (the saved looks; none draws classic) and todos."""
     wh = SIZES[size]
     if name == "clock":
         from . import clockface as CF
@@ -135,7 +135,7 @@ def draw_widget(name: str, size: str, data: dict) -> Image.Image:
         return W.render(r, 0, size=wh, look=data.get("weather_look"), now=data["now"])
     if name == "calendar":
         from . import calendar_screen as C
-        return C.render(data["epoch"], size=wh)
+        return C.render(data["epoch"], size=wh, look=data.get("calendar_look"))
     raise ValueError(f"unknown widget {name!r}")
 
 
@@ -269,6 +269,7 @@ class StageEngine:
 async def make_gather(app) -> dict:
     """What the widgets read right now, from the engines the other screens already keep fresh
     (their feeds fetch only when due, so calling this every few seconds costs nothing)."""
+    from . import calendar_screen as C
     from . import todo as T
     from . import weather as W
     from .sources import livefeeds as LF
@@ -281,7 +282,8 @@ async def make_gather(app) -> dict:
             log.warning("stage: %s refresh failed: %s", type(feed).__name__, e)
     return {"now": LF.pt(epoch), "epoch": epoch, "face": face_eng.cfg,
             "face_weather": face_eng.feed.value if face_eng.cfg.weather and face_eng.feed.usable else None,
-            "reading": wx_eng.reading(), "weather_look": W.load_look(), "todos": T.load()}
+            "reading": wx_eng.reading(), "weather_look": W.load_look(),
+            "calendar_look": C.load_look(), "todos": T.load()}
 
 
 def install(app, sign, auto, live_engines) -> StageEngine:

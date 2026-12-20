@@ -35,6 +35,8 @@ def scene_for_case(c: dict) -> Scene:
     if c["look"] == "glass":
         return Scene(h=c["h"], condition=c["condition"], t=c["t"], feels=c["feels"], high=c["high"],
                      low=c["low"], hourly=[(t, CONDITION_OF_ICON[i]) for t, i in c["hourly"]], phase=c["phase"])
+    if c["look"] == "moon":
+        return Scene(h=0, condition="sunny", t=0, phase=c["phase"], page_top=c["top"], page_day=c["day"])
     hh = math.floor(c["h"])
     return Scene(h=c["h"], condition=c["condition"], t=0, phase=c["phase"], hour=hh % 24,
                  minute=math.floor((c["h"] - hh) * 60), h24=c["h24"], date=c["date"])
@@ -53,7 +55,7 @@ def test_the_references_cover_every_sky_the_two_looks_draw():
     seen = {(c["look"], c["condition"]) for c in CASES}
     for cond in ("sunny", "clear night", "partly cloudy", "cloudy", "rain", "snow", "thunderstorm"):
         assert ("glass", cond) in seen
-    assert {c["look"] for c in CASES} == {"glass", "cat"}
+    assert {c["look"] for c in CASES} == {"glass", "cat", "moon"}
 
 
 # ---- the budget and the loop
@@ -322,10 +324,12 @@ def test_registry_lists_classic_first_and_each_look_on_its_screen():
     assert LOOKS.ids("weather") == ["classic", "glass"] and LOOKS.ids("clock") == ["classic", "cat"]
     assert LOOKS.listing("weather") == [{"id": "classic", "name": "Classic"}, {"id": "glass", "name": "Glass forecast"}]
     assert LOOKS.listing("clock")[1] == {"id": "cat", "name": "Nap cat clock"}
+    assert LOOKS.ids("calendar") == ["classic", "moon"]
+    assert LOOKS.listing("calendar")[1] == {"id": "moon", "name": "Moon page"}
     assert LOOKS.get("glass", "weather") is not None and LOOKS.get("glass", "clock") is None
     assert LOOKS.get("classic", "weather") is None and LOOKS.get("nope", "clock") is None
     for lk in LOOKS.LOOKS.values():
-        assert lk.screen in ("weather", "clock") and lk.frames >= 1 and lk.frame_ms > 0 and lk.palette
+        assert lk.screen in ("weather", "clock", "calendar") and lk.frames >= 1 and lk.frame_ms > 0 and lk.palette
         assert all(len(c) == 7 and c[0] == "#" for c in lk.palette)
 
 

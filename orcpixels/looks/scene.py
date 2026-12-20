@@ -38,6 +38,8 @@ class Scene:
     minute: int = 0
     h24: bool = True
     date: Optional[str] = None                # "SUN 20 DEC", None hides it
+    page_top: Optional[str] = None            # the calendar page's header, "SUN DEC"
+    page_day: Optional[str] = None            # and its big day number, "20"
     sky: dict = field(init=False)
 
     def __post_init__(self) -> None:
@@ -73,6 +75,14 @@ def for_clock(now: dt.datetime, condition: str, h24: bool, show_date: bool) -> S
     return Scene(h=design_hour(now), condition=condition, t=0, phase=moon_phase_now(now), hour=now.hour,
                  minute=now.minute, h24=h24, date=f"{now.strftime('%a').upper()} {now.day} {now.strftime('%b').upper()}"
                  if show_date else None)
+
+
+def for_calendar(now: dt.datetime) -> Scene:
+    """The scene for the Moon page: the date of `now` in the home zone and the moon at noon of that
+    date, so the picture is the same all day and changes once, at midnight."""
+    noon = now.replace(hour=12, minute=0, second=0, microsecond=0)
+    return Scene(h=0.0, condition="sunny", t=0, phase=moon_phase_now(noon), hour=12,
+                 page_top=f"{now.strftime('%a').upper()} {now.strftime('%b').upper()}", page_day=str(now.day))
 
 
 def clock_text(s: Scene) -> str:
