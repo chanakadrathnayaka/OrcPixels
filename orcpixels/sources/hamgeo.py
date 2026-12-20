@@ -178,7 +178,7 @@ def dxcc(call: str) -> dict | None:
 # ------------------------------------------------------------------ one call
 BIG_ENTITIES = {"United States", "Canada", "European Russia", "Asiatic Russia", "Australia", "Brazil", "China",
                 "Argentina", "India", "Kazakhstan", "Mexico", "Indonesia", "Chile", "Alaska"}
-def locate(call: str | None, grid: str | None, home: str = "", miles: bool = True) -> dict:
+def locate(call: str | None, grid: str | None, home: str = "") -> dict:
     """Where a decoded station is: place, distance and bearing from `home`.
     Grid first (city of the square); without a grid, the DXCC entity of the callsign."""
     out = {"place": "", "lat": None, "lon": None, "km": None, "dist": "", "dir": "", "src": None, "country": "",
@@ -199,9 +199,7 @@ def locate(call: str | None, grid: str | None, home: str = "", miles: bool = Tru
     if out["lat"] is not None and valid_grid(home):
         km, brg = dist_bearing(grid_latlon(home), (out["lat"], out["lon"]))
         out["km"] = km
-        v = km / 1.609344 if miles else km
-        unit = "MI" if miles else "KM"
-        out["dist"] = f"{v:.0f}{unit}" if v >= 1 else f"<1{unit}"
+        out["dist"] = f"{km:.0f}KM" if km >= 1 else "<1KM"
         out["dir"] = compass8(brg)
         out["bearing"] = brg
     return out

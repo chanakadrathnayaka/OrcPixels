@@ -78,11 +78,11 @@ def rgb(h: str) -> tuple[int, int, int]:
 
 
 def weather_text(v: Optional[dict], width: int = 60) -> Optional[str]:
-    """'52° CLOUDY' from a Weather now reading, cut to `width` px; None when there is no temperature."""
-    if not v or v.get("temp_f") is None:
+    """'11°C CLOUDY' from a Weather now reading, cut to `width` px; None when there is no temperature."""
+    if not v or v.get("temp_c") is None:
         return None
     cond = SC.SHORT[SC.cond_of(v.get("desc", ""), v.get("night"))]
-    s = f"{v['temp_f']}\u00b0 {cond}"
+    s = f"{v['temp_c']}\u00b0C {cond}"
     return fit_text(s, width)
 
 

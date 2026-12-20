@@ -12,9 +12,9 @@
   "size": "64x64",
   "frames": 24,
   "frame_ms": 100,
-  "bytes": 13425,
+  "bytes": 13149,
   "loop": "seamless",
   "layout64": "snow-capped Mt Hood, summit antenna broadcasting rings, Oregon locator + MT HOOD",
   "generator": "tools/make_presets64.py",
-  "created": "2026-10-08T19:32:48"
+  "created": "2026-12-20T14:55:45"
 }

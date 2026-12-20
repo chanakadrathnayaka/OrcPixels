@@ -244,9 +244,10 @@ def canadian_home(monkeypatch):
 
 
 def test_live_weather_now_uses_environment_canada_for_a_canadian_home(canadian_home):
+    """Ask: screens use metric units, temperature in Celsius (EC already reports 3.8 C, 16 km/h)."""
     v = LF.NwsNow().fetch()
-    assert v["temp_f"] == 39 and v["desc"] == "Light rain" and v["rh"] == 100
-    assert v["wind_mph"] == 10 and v["wind_dir"] == "E" and v["pressure_mb"] == 1013
+    assert v["temp_c"] == 4 and v["desc"] == "Light rain" and v["rh"] == 100
+    assert v["wind_kmh"] == 16 and v["wind_dir"] == "E" and v["pressure_mb"] == 1013
 
 
 def test_live_forecast_uses_environment_canada_for_a_canadian_home(canadian_home):

@@ -387,7 +387,7 @@ class MapScreen(Ft8Screen):
         if inside:
             f = max(inside, key=lambda t: t[0]["loc"].get("km") or 0)[0]
             txt(img, 41, 6, fit(f["call"], 23), call_col(f, v.get("mycall") or ""))
-            txt(img, 41, 11, fit((f["loc"].get("dist") or "").replace("MI", "M").replace("KM", "K"), 23), MID)
+            txt(img, 41, 11, fit((f["loc"].get("dist") or "").replace("KM", "K"), 23), MID)
 
 
 # ================================================================== 7 top callers

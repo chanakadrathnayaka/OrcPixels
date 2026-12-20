@@ -11,17 +11,18 @@ from orcpixels import settings as S
 from tests.test_routes_http import asgi
 
 NOW = dt.datetime(2026, 12, 19, 19, 42)
-WX = {"temp_f": 52, "desc": "Mostly Cloudy", "night": True}
+WX = {"temp_c": 11, "desc": "Mostly Cloudy", "night": True}
 
 
 def ink(img, color):
     return {(x, y) for x in range(64) for y in range(64) if img.getpixel((x, y)) == color}
 
 
-def test_weather_line_reads_temperature_and_condition():
-    assert CF.weather_text(WX) == "52\u00b0 CLOUDY"
-    assert CF.weather_text({"temp_f": 70, "desc": "Partly Cloudy"}) == "70\u00b0 PT CLDY"
-    assert CF.weather_text({"temp_f": None, "desc": "Rain"}) is None
+def test_weather_line_reads_temperature_in_celsius_and_condition():
+    """Ask: screens use metric units, e.g. temperature in Celsius."""
+    assert CF.weather_text(WX) == "11\u00b0C CLOUDY"
+    assert CF.weather_text({"temp_c": -3, "desc": "Partly Cloudy"}) == "-3\u00b0C PT CLDY"
+    assert CF.weather_text({"temp_c": None, "desc": "Rain"}) is None
     assert CF.weather_text(None) is None
 
 

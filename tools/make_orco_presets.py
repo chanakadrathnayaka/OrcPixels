@@ -751,7 +751,7 @@ def _(t, n):
     return f
 
 
-@preset("p_orco_crater", "Crater Lake ripple", "Crater Lake: caldera rim, deep blue water, Wizard Island, ripples spreading from a drop + 'CRATER / LAKE / 1949 FT'",
+@preset("p_orco_crater", "Crater Lake ripple", "Crater Lake: caldera rim, deep blue water, Wizard Island, ripples spreading from a drop + 'CRATER / LAKE / 594 M'",
         n=24, ms=90)
 def _(t, n):
     f = canvas(); d = ImageDraw.Draw(f)
@@ -773,7 +773,7 @@ def _(t, n):
         put(f, 18, 8, CREAM)
     text35(f, 35, 0, "CRATER", LPB)
     text35(f, 35, 6, "LAKE", OG2)
-    text35(f, 35, 11, "1949 FT", dim(CREAM, 0.6))
+    text35(f, 35, 11, "594 M", dim(CREAM, 0.6))
     return f
 
 

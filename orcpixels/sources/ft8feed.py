@@ -42,7 +42,6 @@ CONFIG = {        # settings key -> (default, kind, label)
     "livedata_ft8_baud": ("115200", "baud", "FT8 serial baud"),
     "livedata_ft8_mycall": ("", "call", "FT8 my callsign (highlight + alerts)"),
     "livedata_ft8_home_grid": ("", "grid", "FT8 home grid (blank = from home location)"),
-    "livedata_ft8_units": ("mi", "units", "FT8 distance units: mi | km"),
 }
 SOURCES = ("auto", "http", "serial", "off")
 PORT_RE = re.compile(r"^(COM\d{1,3}|/dev/[A-Za-z0-9_./-]{1,40})$", re.I)
@@ -106,10 +105,6 @@ def validate(key: str, value) -> str:
         v = v[:2].upper() + v[2:4] + v[4:6].lower()
         if not G.valid_grid(v):
             raise ValueError(f"{key}: 4 or 6 character Maidenhead grid, e.g. CN85")
-    elif kind == "units":
-        v = v.lower()
-        if v not in ("mi", "km"):
-            raise ValueError(f"{key}: mi or km")
     return v
 
 
@@ -557,13 +552,12 @@ class Ft8Source:
     def merge(self, status: dict | None, decs: list[dict], via: str, now: float | None = None) -> dict:
         now = now or time.time()
         home = home_grid()
-        miles = cfg("livedata_ft8_units") != "km"
         mycall = cfg("livedata_ft8_mycall").upper()
-        sig = (home, miles, mycall)
+        sig = (home, mycall)
         if sig != self.cfg_sig:                 # settings changed: re-locate everything
             self.cfg_sig = sig
             for d in self.history.values():
-                d["loc"] = G.locate(d["call"], d["grid"], home, miles)
+                d["loc"] = G.locate(d["call"], d["grid"], home)
                 d["mine"] = bool(mycall) and mycall in d["msg"].split()
         if status:
             self.status = status
@@ -579,7 +573,7 @@ class Ft8Source:
             d = dict(d)
             toks = d["msg"].split()
             d["to"] = "" if d["kind"] == "CQ" or not toks else toks[0]
-            d["loc"] = G.locate(d["call"], d["grid"], home, miles)
+            d["loc"] = G.locate(d["call"], d["grid"], home)
             d["mine"] = bool(mycall) and mycall in toks
             self.msg_reps[d["msg"]] = self.msg_reps.get(d["msg"], 0) + 1
             d["rep"] = self.msg_reps[d["msg"]]

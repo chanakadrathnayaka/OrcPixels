@@ -267,10 +267,10 @@ class NwsNow(Feed):
         wg = _num((p.get("windGust") or {}).get("value"))
         pa = _num((p.get("barometricPressure") or {}).get("value"))
         icon = p.get("icon") or ""
-        return {"temp_f": None if c is None else round(c * 9 / 5 + 32),
+        return {"temp_c": None if c is None else round(c),
                 "desc": (p.get("textDescription") or "").strip(),
-                "wind_mph": None if ws is None else round(ws / 1.609344),
-                "gust_mph": None if wg is None else round(wg / 1.609344),
+                "wind_kmh": None if ws is None else round(ws),
+                "gust_kmh": None if wg is None else round(wg),
                 "wind_dir": compass(_num((p.get("windDirection") or {}).get("value"))),
                 "rh": None if _num((p.get("relativeHumidity") or {}).get("value")) is None
                 else round(p["relativeHumidity"]["value"]),
@@ -333,9 +333,9 @@ def ec_now(feed: "Feed") -> dict:
         c = _ec_val(hourly.get("temperature"))
     if c is None:
         raise ValueError("Environment Canada has no temperature for this city right now")
-    return {"temp_f": round(c * 9 / 5 + 32), "desc": (_ec(cc.get("condition")) or _ec(hourly.get("condition")) or "").strip(),
-            "wind_mph": None if ws is None else round(ws / 1.609344),
-            "gust_mph": None if wg is None else round(wg / 1.609344),
+    return {"temp_c": round(c), "desc": (_ec(cc.get("condition")) or _ec(hourly.get("condition")) or "").strip(),
+            "wind_kmh": None if ws is None else round(ws),
+            "gust_kmh": None if wg is None else round(wg),
             "wind_dir": compass(_ec_val(w.get("bearing"))),
             "rh": None if rh is None else round(rh),
             "pressure_mb": None if pa is None else round(pa * 10),   # kPa -> mb
@@ -400,8 +400,8 @@ class NwsForecast(Feed):
         pt_ = nws_point(self)
         if pt_.get("ca"):
             return ec_forecast(self)
-        p = self.get_json(pt_["forecast"])["properties"]
-        periods = [{"name": q["name"], "temp": q.get("temperature"), "unit": q.get("temperatureUnit", "F"),
+        p = self.get_json(pt_["forecast"] + "?units=si")["properties"]      # si: Celsius and km/h
+        periods = [{"name": q["name"], "temp": q.get("temperature"), "unit": q.get("temperatureUnit", "C"),
                     "short": q.get("shortForecast", ""), "day": bool(q.get("isDaytime")),
                     "wind": f"{q.get('windDirection', '')} {q.get('windSpeed', '')}".strip()}
                    for q in p.get("periods", [])[:6]]
@@ -719,7 +719,7 @@ class Aircraft(Feed):
             if len(s) < 14 or s[8] or s[5] is None or s[6] is None:     # on_ground / no position
                 continue
             alt_m = s[7] if s[7] is not None else s[13]
-            air.append({"call": (s[1] or s[0] or "?").strip().upper(), "alt_ft": None if alt_m is None else round(alt_m * 3.28084),
+            air.append({"call": (s[1] or s[0] or "?").strip().upper(), "alt_m": None if alt_m is None else round(alt_m),
                         "km": round(_km(HOME[0], HOME[1], s[6], s[5]), 1), "track": _num(s[10])})
         air.sort(key=lambda a: a["km"])
         return {"count": len(air), "closest": air[:3]}
@@ -737,7 +737,7 @@ class Tides(Feed):
     def url(self) -> str:  # type: ignore[override]
         day = pt(time.time() - 86400).strftime("%Y%m%d")         # from yesterday: curve has a past side
         return ("https://api.tidesandcurrents.noaa.gov/api/prod/datagetter?product=predictions"
-                f"&application=OrcPixels&station={self.station}&datum=MLLW&interval=hilo&units=english"
+                f"&application=OrcPixels&station={self.station}&datum=MLLW&interval=hilo&units=metric"
                 f"&time_zone=gmt&format=json&begin_date={day}&range=96")
 
     def fetch(self):
@@ -758,6 +758,9 @@ def tide_height(events: list[dict], ts: float) -> float | None:
             f = (ts - a["t"]) / (b["t"] - a["t"])
             return a["v"] + (b["v"] - a["v"]) * (1 - math.cos(math.pi * f)) / 2
     return None
+
+
+FT_M = 0.3048       # USGS publishes gage height (parameter 00065) in feet only; screens show metres
 
 
 class River(Feed):
@@ -820,13 +823,13 @@ class River(Feed):
             log.info("river: OGC API failed (%s); trying legacy NWIS", e)
             site, vals = self._legacy()
             via = "nwis"
-        vals = [(t, x) for t, x in vals if x > -999]
+        vals = [(t, x * FT_M) for t, x in vals if x > -999]      # -999 is USGS's no-reading marker, in feet
         if not vals:
             raise ValueError("no readings")
         t_last, last = vals[-1]
         prior = [x for t, x in vals if t <= t_last - 3 * 3600]
-        return {"site": site, "ft": last, "at": t_last, "via": via,
-                "trend": None if not prior else round(last - prior[-1], 2), "series": [x for _, x in vals]}
+        return {"site": site, "level_m": round(last, 3), "at": t_last, "via": via,
+                "trend": None if not prior else round(last - prior[-1], 3), "series": [x for _, x in vals]}
 
 
 # ------------------------------------------------------------- sun / moon (local)

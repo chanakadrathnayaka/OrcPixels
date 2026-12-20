@@ -86,8 +86,10 @@ def test_zero_setup_every_source_parses(net):
 
 def test_parsed_values(net):
     w = fetched("wxw_now").value
-    assert round(w["cur"]["temperature_2m"]) == 58 and not w["metric"] and len(w["days"]) == 7
-    assert SC.SCREENS["wxw_now"].value(w, T_FX)["unit"] == "F"
+    assert round(w["cur"]["temperature_2m"]) == 6 and len(w["days"]) == 7
+    now = SC.SCREENS["wxw_now"].value(w, T_FX)                 # Ask: Celsius and km/h, even for a US home
+    assert (now["unit"], dict((k, x) for k, x, _ in now["extras"])["WIND"]) == ("C", "WSW 2KMH")
+    assert not any("fahrenheit" in u or "mph" in u for u, _ in net.calls)
     nl = SC.SCREENS["launch_next"].value(fetched("launch_next").value, T_FX)
     assert nl["big"].startswith("T-") and nl["col"]
     assert fetched("astros").value["n"] == 10

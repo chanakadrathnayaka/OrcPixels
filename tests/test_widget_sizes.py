@@ -70,7 +70,7 @@ def stress():
     """The inputs most likely to overflow: longest strings, every line switched on."""
     cfgs = [CF.FaceConfig(kind=k, format_24=f, weather=True, shape=sh)
             for k in ("digital", "analog") for f in (True, False) for sh in ("plain", "square", "rounded")]
-    long_wx = {"temp_f": -100, "desc": "Thunderstorm", "night": False}
+    long_wx = {"temp_c": -100, "desc": "Thunderstorm", "night": False}
     return cfgs, long_wx
 
 

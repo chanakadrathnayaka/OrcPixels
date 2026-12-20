@@ -108,15 +108,18 @@ def fetch(cls):
 
 
 # ------------------------------------------------------------------ fetchers
-def test_nws_now():
+def test_nws_now_is_metric():
+    """Ask: screens use metric units. nws_obs.json reports 19 degC and 9.252 km/h."""
     v = fetch(LF.NwsNow).value
-    assert isinstance(v["temp_f"], int) and -40 < v["temp_f"] < 130
-    assert v["desc"] and "rh" in v and "wind_mph" in v
+    assert v["temp_c"] == 19 and v["wind_kmh"] == 9 and v["wind_dir"] == "WNW"
+    assert v["desc"] == "Clear" and "rh" in v
 
 
-def test_nws_forecast_caches_grid_url(net):
+def test_nws_forecast_caches_grid_url_and_asks_for_celsius(net):
     f = fetch(LF.NwsForecast)
     assert len(f.value["periods"]) >= 4 and f.value["periods"][0]["name"]
+    assert any("/forecast?units=si" in u for u, _ in net.calls)          # Ask: Celsius, km/h
+    assert {p["unit"] for p in f.value["periods"]} == {"C"} and "km/h" in f.value["periods"][0]["wind"]
     n_points = sum("/points/" in u for u, _ in net.calls)
     asyncio.run(f.refresh(force=True))
     assert sum("/points/" in u for u, _ in net.calls) == n_points == 1   # grid URL cached
@@ -176,12 +179,27 @@ def test_quakes_pnw_earthquakes_only(net):
 def test_aircraft():
     v = fetch(LF.Aircraft).value
     assert v["count"] >= 0 and len(v["closest"]) <= 3
+    assert (v["closest"][0]["call"], v["closest"][0]["alt_m"]) == ("N425EJ", 1189)   # OpenSky's 1188.72 m
     if len(v["closest"]) > 1:
         assert v["closest"][0]["km"] <= v["closest"][1]["km"]
 
 
-def test_tides_and_interpolation():
+def test_aircraft_64_cruise_height_stays_clear_of_distance():
+    """Ask: metric units. A cruise height in metres (11278 M) beside a 3-digit distance
+    (100K) must not run into it on the 64x64 list row."""
+    f = LF.Aircraft()
+    now = 1791689400.0
+    f.value, f.ok_at = {"count": 1, "closest": [{"call": "UAL1234", "alt_m": 11278, "km": 99.9, "track": 90}]}, now
+    img = SC.render("aircraft", f, 0, now, size=(64, 64))
+    cols = lambda rgb: {x for x in range(64) for y in range(45, 50) if img.getpixel((x, y)) == rgb}
+    alt_x, km_x = cols(SC.LPB), cols(SC.CREAM)
+    assert alt_x and km_x
+    assert max(alt_x) + 1 < min(km_x)
+
+
+def test_tides_and_interpolation(net):
     v = fetch(LF.Tides).value
+    assert "units=metric" in net.calls[-1][0]                          # Ask: metric units, heights in metres
     ev = v["events"]
     assert len(ev) >= 4 and {e["type"] for e in ev} == {"H", "L"}
     a, b = ev[0], ev[1]
@@ -193,7 +211,8 @@ def test_tides_and_interpolation():
 def test_river_ogc_then_legacy_fallback(net, monkeypatch):
     v = fetch(LF.River).value
     assert v["via"] == "ogc" and "WILLAMETTE" in v["site"].upper()
-    assert len(v["series"]) > 10 and isinstance(v["ft"], float) and v["trend"] is not None
+    assert len(v["series"]) > 10 and v["trend"] is not None
+    assert v["level_m"] == 1.314                     # Ask: metric units; USGS's last gage height is 4.31 ft
     assert "X-Api-Key" not in net.calls[-1][1]
 
     def ogc_down(url, headers, timeout):
