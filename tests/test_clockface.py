@@ -157,3 +157,71 @@ def test_route_refuses_a_sign_that_is_not_64x64(app):
     app.state.sign.state.width, app.state.sign.state.height = 64, 16
     st, r = asgi(app, "POST", "/api/clockface", {"kind": "digital"})
     assert st == 409 and "64x64" in r["detail"]
+
+
+# --- backgrounds and layouts. Intent (captain): drawn backgrounds (black, night sky, gradient,
+# grid, rain streaks, dusk) and four more layouts (stacked, big date, numerals, split); drawn only,
+# no own-picture backgrounds, no word clock; old saved settings keep working.
+GOLD = (0xFF, 0xEC, 0xBE)
+
+
+def test_every_background_is_drawn_dim_and_black_is_the_old_look():
+    plain = CF.render(CF.FaceConfig(), NOW)
+    assert set(plain.get_flattened_data() if hasattr(plain, 'get_flattened_data') else plain.getdata()) <= {(0, 0, 0), GOLD, (0xFF, 0xA8, 0x14)}   # black stays black
+    seen = {CF.render(CF.FaceConfig(background="black"), NOW).tobytes()}
+    for b in CF.BACKGROUNDS[1:]:
+        img = CF.render(CF.FaceConfig(background=b, show_date=False), NOW)
+        assert img.tobytes() not in seen, b
+        seen.add(img.tobytes())
+        assert max(max(img.getpixel((x, y))) for x in range(64) for y in range(64)
+                   if img.getpixel((x, y)) != GOLD and img.getpixel((x, y))[0] < 200) < 140, b
+        assert ink(img, GOLD)                                     # digits still drawn on top
+    assert CF.render(CF.FaceConfig(background="rain"), NOW).tobytes() == \
+        CF.render(CF.FaceConfig(background="rain"), NOW).tobytes()   # same picture each redraw
+
+
+def test_settings_saved_before_backgrounds_and_layouts_still_load(settings_file):
+    settings_file.write_text(json.dumps({"clockface": {"kind": "analog", "color": "#112233",
+                                                       "accent": "#445566", "shape": "circle"}}))
+    cfg = CF.load_config()
+    assert (cfg.kind, cfg.color, cfg.background, cfg.layout) == ("analog", "#112233", "black", "classic")
+
+
+def test_layouts_put_the_time_where_they_say():
+    stacked = CF.render(CF.FaceConfig(layout="stacked", show_date=False), NOW)
+    ys = {y for _, y in ink(stacked, GOLD)}
+    xs = {x for x, _ in ink(stacked, GOLD)}
+    assert min(ys) < 14 and max(ys) > 48 and min(xs) > 8 and max(xs) < 56   # hours over minutes, centred
+    assert any(not any(y == r for _, y in ink(stacked, GOLD)) for r in range(10, 50))  # gap between rows
+    split = CF.render(CF.FaceConfig(layout="split", show_date=False, accent="#FF0000"), NOW)
+    assert split.getpixel((1, 22)) != (0, 0, 0) and split.getpixel((31, 22)) == (0, 0, 0)   # two panels, gap
+    big = CF.render(CF.FaceConfig(layout="bigdate", accent="#000001"), dt.datetime(2026, 12, 5, 7, 5))
+    plain = CF.render(CF.FaceConfig(layout="bigdate", accent="#000001"), dt.datetime(2026, 12, 25, 7, 5))
+    assert big.tobytes() != plain.tobytes()                    # the day number is what differs
+    nums = CF.render(CF.FaceConfig(kind="analog", layout="numerals", shape="circle"), NOW)
+    classic = CF.render(CF.FaceConfig(kind="analog", layout="classic", shape="circle"), NOW)
+    assert nums.tobytes() != classic.tobytes()
+    top = ink(nums, (0xFF, 0xA8, 0x14))
+    assert any(3 <= y <= 12 and 28 <= x <= 36 for x, y in top)   # a "12" under the top of the dial
+
+
+def test_twelve_hour_stacked_and_split_with_weather_stay_inside_the_display():
+    for layout in ("stacked", "split", "bigdate"):
+        img = CF.render(CF.FaceConfig(layout=layout, format_24=False, weather=True), NOW, WX)
+        assert img.size == (64, 64) and ink(img, GOLD)
+        assert not ink(img, GOLD) & {(x, 63) for x in range(64)}     # nothing runs off the bottom
+
+
+def test_layout_must_exist_for_the_face_kind():
+    for bad in ({"kind": "digital", "layout": "numerals"}, {"kind": "analog", "layout": "stacked"},
+                {"kind": "analog", "layout": "split"}, {"background": "photo"}, {"layout": "words"}):
+        with pytest.raises(ValueError):
+            CF.FaceConfig(**bad)
+
+
+def test_preview_route_takes_background_and_layout(app):
+    st, png = asgi(app, "GET", "/api/clockface/preview.png",
+                   query="kind=analog&layout=numerals&background=dusk&scale=2")
+    assert st == 200 and png[:8] == b"\x89PNG\r\n\x1a\n"
+    st, _ = asgi(app, "GET", "/api/clockface/preview.png", query="kind=digital&layout=numerals")
+    assert st == 422

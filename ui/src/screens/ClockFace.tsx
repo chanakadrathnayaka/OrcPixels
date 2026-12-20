@@ -5,10 +5,18 @@ type Face = {
   kind: "digital" | "analog"; color: string; accent: string;
   shape: "plain" | "square" | "rounded" | "circle"; marks: "none" | "quarters" | "hours";
   format_24: boolean; show_date: boolean; weather: boolean;
+  background: Background; layout: Layout;
 };
+type Background = "black" | "night" | "gradient" | "grid" | "rain" | "dusk";
+type Layout = "classic" | "stacked" | "bigdate" | "numerals" | "split";
 type FaceState = { config: Face; running: boolean; error: string | null; weather_available: boolean };
 
 const SHAPES = ["plain", "square", "rounded", "circle"] as const;
+const BACKGROUNDS = ["black", "night", "gradient", "grid", "rain", "dusk"] as const;
+const LAYOUT_NAMES: Record<Layout, string> = { classic: "classic", stacked: "stacked", bigdate: "big date", numerals: "numerals", split: "split" };
+const LAYOUTS: Record<Face["kind"], readonly Layout[]> = {
+  digital: ["classic", "stacked", "bigdate", "split"], analog: ["classic", "numerals", "bigdate"],
+};
 const MARKS = ["none", "quarters", "hours"] as const;
 
 function Chips<T extends string>({ label, value, options, onPick, skip }:
@@ -30,10 +38,16 @@ export function ClockFace({ supported }: { supported: boolean }) {
   const act = useAction();
   useEffect(() => { api<FaceState>("/api/clockface").then((s) => { setSt(s); setFace(s.config); }).catch(() => {}); }, []);
   if (!face) return null;
-  const set = (p: Partial<Face>) => setFace({ ...face, ...p, ...(p.kind === "digital" && face.shape === "circle" ? { shape: "plain" } : {}) });
+  const set = (p: Partial<Face>) => {
+    const next = { ...face, ...p };
+    if (next.kind === "digital" && next.shape === "circle") next.shape = "plain";
+    if (!LAYOUTS[next.kind].includes(next.layout)) next.layout = "classic";
+    setFace(next);
+  };
   const q = new URLSearchParams({
     kind: face.kind, color: face.color, accent: face.accent, shape: face.shape, marks: face.marks,
     format_24: String(face.format_24), show_date: String(face.show_date), weather: String(face.weather && !!st?.weather_available),
+    background: face.background, layout: face.layout,
   }).toString();
   const show = () => act.run(async () => setSt(await api<FaceState>("/api/clockface", face)));
   const stop = () => act.run(async () => setSt(await api<FaceState>("/api/clockface/stop", {})));
@@ -45,6 +59,13 @@ export function ClockFace({ supported }: { supported: boolean }) {
         <img class="preview" width="256" height="256" alt="Preview of the clock face" src={`/api/clockface/preview.png?${q}`} />
         <div>
           <Chips label="Face" value={face.kind} options={["digital", "analog"] as const} onPick={(kind) => set({ kind })} />
+          <fieldset>
+            <legend class="small muted">Layout</legend>
+            {LAYOUTS[face.kind].map((o) => (
+              <button key={o} class={face.layout === o ? "chip on" : "chip"} aria-pressed={face.layout === o} onClick={() => set({ layout: o })}>{LAYOUT_NAMES[o]}</button>
+            ))}
+          </fieldset>
+          <Chips label="Background" value={face.background} options={BACKGROUNDS} onPick={(background) => set({ background })} />
           <Chips label="Shape" value={face.shape} options={SHAPES} skip={face.kind === "digital" ? "circle" : undefined} onPick={(shape) => set({ shape })} />
           {face.kind === "analog" && <Chips label="Marks" value={face.marks} options={MARKS} onPick={(marks) => set({ marks })} />}
           <div class="row">
