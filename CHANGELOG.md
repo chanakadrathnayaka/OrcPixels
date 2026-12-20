@@ -10,6 +10,7 @@
 - **Follows your system.** Light or dark, neutral and quiet.
 - **64x64 displays only.** On another size the page says so and sends nothing.
 - **Clock backgrounds and layouts.** Clock faces get six drawn backgrounds (black, night sky, gradient, grid, rain streaks, dusk) and four more layouts: stacked, big date and split for the digital face; numerals and big date for the analog face. Saved clock settings keep their look.
+- **Clock previews.** Each clock layout, background and shape is shown as a 64x64 picture on the Clock screen, so you see it before choosing it.
 - **Weather screen.** Menu > Weather draws Environment Canada's current conditions (api.weather.gc.ca, Canada only) on the sign as a looping animation: sunny, clear night, partly cloudy, cloudy, fog, rain, thunderstorm or snow, with the place name, temperature and feels like. It updates itself when the weather changes. The preview can show each look.
 - **Calendar screen.** Menu > Calendar draws the current month on the sign as a plain calendar of days with today boxed. It reads no calendar account or link and shows no appointments or events; it redraws when the date changes.
 - **Widget sizes.** The clock, to-do, weather and calendar drawings can now also be made at 32x32, 64x32 and 32x64 (in code: `render(..., size=)`), using the 3x5 font; the 64x64 pictures are unchanged. Smaller weather widgets are still pictures. Nothing on the page uses them yet; scenes built from them come next.

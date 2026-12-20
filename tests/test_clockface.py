@@ -225,3 +225,21 @@ def test_preview_route_takes_background_and_layout(app):
     assert st == 200 and png[:8] == b"\x89PNG\r\n\x1a\n"
     st, _ = asgi(app, "GET", "/api/clockface/preview.png", query="kind=digital&layout=numerals")
     assert st == 422
+
+
+def test_thumbnail_previews_are_64x64_and_differ_per_style(app):
+    """Captain: see each clock style as a small picture before selecting it."""
+    import io
+    from PIL import Image
+
+    def thumb(query):
+        st, png = asgi(app, "GET", "/api/clockface/preview.png", query=query + "&scale=1")
+        assert st == 200
+        img = Image.open(io.BytesIO(png))
+        assert img.size == (64, 64)
+        return img.tobytes()
+
+    layouts = {thumb(f"kind=digital&layout={l}") for l in ("classic", "stacked", "bigdate", "split")}
+    backgrounds = {thumb(f"background={b}") for b in ("black", "night", "gradient", "grid", "rain", "dusk")}
+    shapes = {thumb(f"kind=analog&shape={s}") for s in ("plain", "square", "rounded", "circle")}
+    assert (len(layouts), len(backgrounds), len(shapes)) == (4, 6, 4)
