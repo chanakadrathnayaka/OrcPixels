@@ -646,16 +646,16 @@ class ClockScreen(Screen):
 
     def draw(self, img, v, k, now):
         u = time.gmtime(now)
-        p = LF.pt(now)
-        hh, mm = f"{u.tm_hour:02d}", f"{u.tm_min:02d}"
+        p = LF.pt(now)                                 # local time: the big number
+        hh, mm = f"{p.hour:02d}", f"{p.minute:02d}"
         x = big(img, 0, 0, hh, CREAM)
         if k % 2 == 0:
             big(img, x - 2, 0, ":", AMB)
         big(img, x + 4, 0, mm, CREAM)
         ImageDraw.Draw(img).line((0, 15, int(u.tm_sec / 59 * 35), 15), fill=DAMB)
-        txt(img, 42, 0, "UTC", AMB)
-        txt(img, 42, 6, time.strftime("%b%d", u).upper(), GREY)
-        txt(img, 42, 11, f"{p.hour:02d}:{p.minute:02d}", LPB)
+        txt(img, 42, 0, p.strftime("%b%d").upper(), GREY)
+        txt(img, 42, 6, "UTC", AMB)
+        txt(img, 42, 11, f"{u.tm_hour:02d}:{u.tm_min:02d}", LPB)
 
 
 class GitHubScreen(Screen):

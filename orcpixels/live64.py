@@ -597,21 +597,21 @@ class SunMoon64(S64):
 
 @reg
 class Clock64(S64):
-    key, title, col = "clock", "UTC", AMB
+    key, title, col = "clock", "CLOCK", AMB
 
     def draw(self, img, v, k, now):
         u = time.gmtime(now)
         p = LF.pt(now)
-        header(img, self.title, AMB, time.strftime("%a %b %d", u).upper(), GREY)
-        U2(img, -1, 10, f"{u.tm_hour:02d}", CREAM)
-        U2(img, 33, 10, f"{u.tm_min:02d}", CREAM)
+        header(img, PLACE.tz_label(now), AMB, p.strftime("%a %b %d").upper(), GREY)
+        U2(img, -1, 10, f"{p.hour:02d}", CREAM)
+        U2(img, 33, 10, f"{p.minute:02d}", CREAM)
         if k % 2 == 0:
             hbar(img, 31, 18, 32, 19, AMB)
             hbar(img, 31, 28, 32, 29, AMB)
         hbar(img, 0, 42, 63, 42, (20, 16, 6))
         hbar(img, 0, 42, int(u.tm_sec / 59 * 63), 42, DAMB)
-        x = T(img, 0, 50, PLACE.tz_label(now), LPB)
-        U(img, x + 3, 45, f"{p.hour:02d}:{p.minute:02d}", LPB)
+        x = T(img, 0, 50, "UTC", LPB)
+        U(img, x + 3, 45, f"{u.tm_hour:02d}:{u.tm_min:02d}", LPB)
 
 
 @reg
