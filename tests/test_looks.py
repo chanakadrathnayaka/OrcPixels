@@ -327,9 +327,9 @@ def test_looped_snow_drifts_a_pixel_a_frame_and_jumps_back_once_a_loop():
 
 # ---- the registry
 def test_registry_lists_classic_first_and_each_look_on_its_screen():
-    assert LOOKS.ids("weather") == ["classic", "glass", "nook", "jar"]
+    assert LOOKS.ids("weather") == ["classic", "glass", "nook", "jar", "hills", "forest", "town", "lake", "beach"]
     assert LOOKS.ids("clock") == ["classic", "cat", "hearth", "arc"]
-    assert [x["name"] for x in LOOKS.listing("weather")] == ["Classic", "Glass forecast", "Window nook", "Terrarium"]
+    assert [x["name"] for x in LOOKS.listing("weather")] == ["Classic", "Glass forecast", "Window nook", "Terrarium", "Meadow hills", "Pine hollow", "Lamplight lane", "Still lake", "Shoreline"]
     assert [x["name"] for x in LOOKS.listing("clock")] == ["Classic", "Nap cat clock", "Hearth", "Day arc"]
     assert LOOKS.ids("calendar") == ["classic", "moon"]
     assert LOOKS.listing("calendar")[1] == {"id": "moon", "name": "Moon page"}

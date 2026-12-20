@@ -1,0 +1,258 @@
+[
+ {
+  "id": "outdoor-hills-sunny-12_5",
+  "look": "hills",
+  "condition": "sunny",
+  "h": 12.5,
+  "t": 18,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-hills-partly-cloudy-8_25",
+  "look": "hills",
+  "condition": "partly cloudy",
+  "h": 8.25,
+  "t": 11,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-hills-clear-night-22",
+  "look": "hills",
+  "condition": "clear night",
+  "h": 22,
+  "t": 9,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-hills-snow-13",
+  "look": "hills",
+  "condition": "snow",
+  "h": 13,
+  "t": -4,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-hills-rain-17_75",
+  "look": "hills",
+  "condition": "rain",
+  "h": 17.75,
+  "t": 7,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-hills-fog-7_5",
+  "look": "hills",
+  "condition": "fog",
+  "h": 7.5,
+  "t": 3,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-forest-sunny-12_5",
+  "look": "forest",
+  "condition": "sunny",
+  "h": 12.5,
+  "t": 16,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-forest-rain-18_2",
+  "look": "forest",
+  "condition": "rain",
+  "h": 18.2,
+  "t": 8,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-forest-clear-night-21_5",
+  "look": "forest",
+  "condition": "clear night",
+  "h": 21.5,
+  "t": 5,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-forest-snow-14",
+  "look": "forest",
+  "condition": "snow",
+  "h": 14,
+  "t": -7,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-forest-thunderstorm-20",
+  "look": "forest",
+  "condition": "thunderstorm",
+  "h": 20,
+  "t": 12,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-forest-cloudy-10",
+  "look": "forest",
+  "condition": "cloudy",
+  "h": 10,
+  "t": 10,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-town-cloudy-14",
+  "look": "town",
+  "condition": "cloudy",
+  "h": 14,
+  "t": 12,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-town-rain-17_75",
+  "look": "town",
+  "condition": "rain",
+  "h": 17.75,
+  "t": 9,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-town-clear-night-22_5",
+  "look": "town",
+  "condition": "clear night",
+  "h": 22.5,
+  "t": 2,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-town-snow-12",
+  "look": "town",
+  "condition": "snow",
+  "h": 12,
+  "t": -2,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-town-fog-8",
+  "look": "town",
+  "condition": "fog",
+  "h": 8,
+  "t": 4,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-town-sunny-11",
+  "look": "town",
+  "condition": "sunny",
+  "h": 11,
+  "t": 20,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-lake-sunny-12_5",
+  "look": "lake",
+  "condition": "sunny",
+  "h": 12.5,
+  "t": 15,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-lake-rain-15",
+  "look": "lake",
+  "condition": "rain",
+  "h": 15,
+  "t": 8,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-lake-fog-9",
+  "look": "lake",
+  "condition": "fog",
+  "h": 9,
+  "t": 6,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-lake-clear-night-23",
+  "look": "lake",
+  "condition": "clear night",
+  "h": 23,
+  "t": -3,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-lake-snow-13",
+  "look": "lake",
+  "condition": "snow",
+  "h": 13,
+  "t": -9,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-lake-partly-cloudy-17_9",
+  "look": "lake",
+  "condition": "partly cloudy",
+  "h": 17.9,
+  "t": 13,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-beach-sunny-12_5",
+  "look": "beach",
+  "condition": "sunny",
+  "h": 12.5,
+  "t": 26,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-beach-rain-12",
+  "look": "beach",
+  "condition": "rain",
+  "h": 12,
+  "t": 14,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-beach-clear-night-22",
+  "look": "beach",
+  "condition": "clear night",
+  "h": 22,
+  "t": 17,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-beach-thunderstorm-15",
+  "look": "beach",
+  "condition": "thunderstorm",
+  "h": 15,
+  "t": 19,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-beach-fog-7_4",
+  "look": "beach",
+  "condition": "fog",
+  "h": 7.4,
+  "t": 10,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-beach-partly-cloudy-9",
+  "look": "beach",
+  "condition": "partly cloudy",
+  "h": 9,
+  "t": 22,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-beach-snow-13",
+  "look": "beach",
+  "condition": "snow",
+  "h": 13,
+  "t": 0,
+  "phase": 0.62
+ },
+ {
+  "id": "outdoor-beach-cloudy-16",
+  "look": "beach",
+  "condition": "cloudy",
+  "h": 16,
+  "t": 18,
+  "phase": 0.62
+ }
+]

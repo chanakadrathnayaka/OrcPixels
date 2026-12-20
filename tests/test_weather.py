@@ -534,7 +534,7 @@ def test_routes_list_the_looks_save_one_and_preview_it(settings_file):
     feed.value, feed.ok_at, feed.attempt_at = W.parse(FORECAST), time.time(), time.time()
     st, r = asgi(app, "GET", "/api/weather")
     assert st == 200 and r["look"] == "classic"
-    assert [x["id"] for x in r["looks"]] == ["classic", "glass", "nook", "jar"]
+    assert [x["id"] for x in r["looks"]] == ["classic", "glass", "nook", "jar", "hills", "forest", "town", "lake", "beach"]
     st, r = asgi(app, "POST", "/api/weather/look", {"look": "glass"})
     assert st == 200 and r["look"] == "glass" and json.loads(settings_file.read_text())["weather"]["look"] == "glass"
     st, r = asgi(app, "POST", "/api/weather/look", {"look": "hearth"})
