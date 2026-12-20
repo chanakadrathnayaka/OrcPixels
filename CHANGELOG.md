@@ -3,8 +3,10 @@
 ## Unreleased
 
 ### New web UI
-- **A simpler page.** The web UI is rebuilt (Vite + TypeScript + Preact, bundle committed in `orcpixels/static/`) with three screens: Home, Clock and to-do, and Settings.
-- **Controls always in reach.** A bar at the top keeps power, brightness and the connection button on every screen.
+- **A simpler page.** The web UI is rebuilt (Vite + TypeScript + Preact, bundle committed in `orcpixels/static/`) with three tabs: Home, Menu and Settings.
+- **Controls always in reach.** A dock keeps power, brightness and the connection button on every screen. Tabs sit at the bottom on a phone and in a left rail on a wide window.
+- **Menu.** Tiles for Animations (102 built in), Images (5 built in), Text, Clock and To-do. Calendar and Studio show as coming later.
+- **Text with font and size.** The Text screen adds a font (Classic or Tiny) and a size to the colour, with a preview of the exact frame sent.
 - **Follows your system.** Light or dark, neutral and quiet.
 - **64x64 displays only.** On another size the page says so and sends nothing.
 - **Kept:** now showing, text, Live Data (with weather on Home), OrcSDR Live and connection, displays, home location, updates.
