@@ -469,8 +469,10 @@ def install(app, sign, auto, live_engines) -> WeatherEngine:
                 await eng.start()
             except PLACE.NotConfigured as e:
                 raise HTTPException(409, f"{e}")
-            except ValueError as e:
-                raise HTTPException(502, str(e))
+            except ValueError as e:                  # the weather feed gave no reading
+                raise HTTPException(502, f"Could not get the weather from Environment Canada: {e}")
+            except ConnectionError as e:             # LinkDown: the sign is not connected
+                raise HTTPException(503, f"Sign not connected: {e}")
             except Exception as e:  # noqa: BLE001
                 raise HTTPException(502, f"could not send the weather: {type(e).__name__}: {e}")
         return state()

@@ -310,3 +310,39 @@ def test_kamloops_default_finds_its_environment_canada_city_page(monkeypatch):
     monkeypatch.setattr(PLACE, "get", lambda k: PLACE.DEFAULTS.get(k))
     assert W.EcNow().fetch()["name"] == "Kamloops"
     assert "bbox=-120.6300,50.3700,-120.0300,50.9700" in urls[0]
+
+
+def _show_app(monkeypatch, feed_error=None, link_down=None):
+    from orcpixels.web import create_app
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lat", 49.327)
+    monkeypatch.setitem(PLACE.OVERRIDE, "home_lon", -123.16)
+    app = create_app(address=None)
+    eng = app.state.weather
+    eng.sign.state.width = eng.sign.state.height = 64
+    if feed_error:
+        async def refresh(force=False):
+            eng.feed.error = feed_error
+        monkeypatch.setattr(eng.feed, "refresh", refresh)
+    else:
+        eng.feed.value, eng.feed.ok_at, eng.feed.attempt_at = W.parse(FEATURE), time.time(), time.time()
+    if link_down:
+        from orcpixels.ble_sign import LinkDown
+
+        async def send_gif(*a, **k):
+            raise LinkDown(link_down)
+        monkeypatch.setattr(eng.sign, "send_gif", send_gif)
+    return app
+
+
+def test_show_weather_with_the_sign_not_connected_is_503_saying_so(monkeypatch):
+    # Reported: the live weather option answered a bare 502 when macOS denied Bluetooth.
+    app = _show_app(monkeypatch, link_down="sign disconnected (Settings -> Connect)")
+    st, r = asgi(app, "POST", "/api/weather/show")
+    assert st == 503 and r["detail"].startswith("Sign not connected") and "Connect" in r["detail"]
+
+
+def test_show_weather_when_environment_canada_fails_is_502_naming_the_feed(monkeypatch):
+    app = _show_app(monkeypatch, feed_error="timed out")
+    app.state.weather.feed.value = None
+    st, r = asgi(app, "POST", "/api/weather/show")
+    assert st == 502 and "Environment Canada" in r["detail"] and "timed out" in r["detail"]
