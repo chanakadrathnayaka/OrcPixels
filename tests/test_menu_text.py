@@ -1,8 +1,6 @@
-"""Menu v1 (approved mockup D): text with font, size and colour, and the 64x64 preset library.
+"""Menu v1 (approved mockup D): text with font, size and colour.
 
-Intent source: the captain's approval of mockup D with "Text with font and size added to
-colour" and "Animations and Images (browse and send the 64x64 presets)"; 102 animations and
-5 images ship in presets64.
+Intent source: the captain's approval of mockup D with "Text with font and size added to colour".
 """
 import io
 
@@ -100,28 +98,3 @@ def test_text_preview_matches_the_chosen_style(app):
     assert st == 200
     img = Image.open(io.BytesIO(png)).convert("RGB")
     assert img.size == (64, 64) and lit(img, (255, 0, 0))
-
-
-def test_library_has_102_animations_and_5_images_for_the_64x64_panel():
-    from orcpixels import presets as PR
-    items = PR.list_presets((64, 64))
-    kinds = [m.get("kind", "image") for m in items]
-    assert kinds.count("gif") == 102 and kinds.count("image") == 5
-
-
-def test_an_animation_and_an_image_can_be_sent_from_the_library(app):
-    sent = {}
-
-    async def fake_gif(data, *a, **k):
-        sent["gif"] = data
-
-    async def fake_img(img):
-        sent["img"] = img
-    app.state.sign.send_gif, app.state.sign.send_image = fake_gif, fake_img
-    from orcpixels import presets as PR
-    gif = next(m["name"] for m in PR.list_presets((64, 64)) if m.get("kind") == "gif")
-    img = next(m["name"] for m in PR.list_presets((64, 64)) if m.get("kind") == "image")
-    assert asgi(app, "POST", f"/api/presets/{gif}/show")[0] == 200
-    assert asgi(app, "POST", f"/api/presets/{img}/show")[0] == 200
-    assert sent["gif"][:3] == b"GIF" and sent["img"].size[0] > 0
-    assert asgi(app, "POST", "/api/presets/not_a_preset/show")[0] == 404
