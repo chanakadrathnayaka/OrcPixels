@@ -228,6 +228,8 @@ class StageEngine:
         if not n:
             return
         data = await self.gather()
+        if self.taken_over():           # gather() can wait on the network; another send may have won the sign meanwhile
+            return
         target = self.index % n
         if n > 1 and self.clock() - self.shown_at >= cfg.dwell_s:
             target = (target + 1) % n

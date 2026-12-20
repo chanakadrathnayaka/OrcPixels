@@ -271,3 +271,18 @@ def test_a_dropped_link_is_retried_and_nothing_is_sent_meanwhile():
     rig.sign.connected = True
     rig.run(rig.eng.step())
     assert len(rig.sign.sent) == 2
+
+
+def test_a_send_that_takes_the_sign_while_the_stage_gathers_data_is_not_overwritten():
+    rig = Rig(scenes("full", "two-wide"), dwell=10)
+    rig.start()
+    rig.t += 10                                                     # rotation is due
+    base = rig.eng.gather
+
+    async def slow_gather():
+        d = await base()
+        rig.sign.resume_hint = {"kind": "image"}                    # another send lands during the refresh
+        return d
+    rig.eng.gather = slow_gather
+    rig.run(rig.eng.step())
+    assert len(rig.sign.sent) == 1 and rig.sign.resume_hint == {"kind": "image"}
