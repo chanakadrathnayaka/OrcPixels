@@ -523,7 +523,8 @@ def install(app, sign, auto, live_engines) -> FaceEngine:
     def state() -> dict:
         from . import place as PLACE
         return {"config": eng.cfg.model_dump(), "running": eng.running and not eng.taken_over(),
-                "error": eng.error, "weather_available": PLACE.home() is not None}
+                "error": eng.error, "weather_available": PLACE.home() is not None,
+                "looks": LOOKS.listing("clock")}
 
     @app.get("/api/clockface")
     async def get_face():

@@ -146,6 +146,8 @@ def test_routes_preview_and_validation(app):
     st, body = asgi(app, "GET", "/api/clockface")
     assert st == 200 and body["config"]["kind"] == "digital" and body["running"] is False
     assert body["weather_available"] is True       # conftest sets a sample home location
+    assert body["looks"][0] == {"id": "classic", "name": "Classic"}      # the Look row's thumbnails
+    assert {"id": "cat", "name": "Nap cat clock"} in body["looks"]
     st, png = asgi(app, "GET", "/api/clockface/preview.png", query="kind=analog&shape=circle&scale=2")
     assert st == 200 and png[:8] == b"\x89PNG\r\n\x1a\n"
     st, _ = asgi(app, "GET", "/api/clockface/preview.png", query="kind=digital&shape=circle")

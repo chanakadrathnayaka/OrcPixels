@@ -5,11 +5,11 @@ type Face = {
   kind: "digital" | "analog"; color: string; accent: string;
   shape: "plain" | "square" | "rounded" | "circle"; marks: "none" | "quarters" | "hours";
   format_24: boolean; show_date: boolean; weather: boolean;
-  background: Background; layout: Layout;
+  background: Background; layout: Layout; look?: string;
 };
 type Background = "black" | "night" | "gradient" | "grid" | "rain" | "dusk";
 type Layout = "classic" | "stacked" | "bigdate" | "numerals" | "split";
-type FaceState = { config: Face; running: boolean; error: string | null; weather_available: boolean };
+type FaceState = { config: Face; running: boolean; error: string | null; weather_available: boolean; looks?: { id: string; name: string }[] };
 
 const SHAPES = ["plain", "square", "rounded", "circle"] as const;
 const BACKGROUNDS = ["black", "night", "gradient", "grid", "rain", "dusk"] as const;
@@ -63,8 +63,11 @@ export function ClockFace({ supported }: { supported: boolean }) {
   const q = new URLSearchParams({
     kind: face.kind, color: face.color, accent: face.accent, shape: face.shape, marks: face.marks,
     format_24: String(face.format_24), show_date: String(face.show_date), weather: String(face.weather && !!st?.weather_available),
-    background: face.background, layout: face.layout,
+    background: face.background, layout: face.layout, look: face.look ?? "classic",
   }).toString();
+  const classic = (face.look ?? "classic") === "classic";
+  const lookIds = (st?.looks ?? []).map((l) => l.id);
+  const lookNames = Object.fromEntries((st?.looks ?? []).map((l) => [l.id, l.name]));
   const qWith = (p: Partial<Face>) => {
     const n = new URLSearchParams(q);
     for (const [k, v] of Object.entries(p)) n.set(k, String(v));
@@ -79,6 +82,8 @@ export function ClockFace({ supported }: { supported: boolean }) {
       <div class="split">
         <img class="preview" width="256" height="256" alt="Preview of the clock face" src={`/api/clockface/preview.png?${q}`} />
         <div>
+          {lookIds.length > 1 && <Thumbs label="Look" value={face.look ?? "classic"} options={lookIds} names={lookNames} query={(look) => qWith({ look })} onPick={(look) => set({ look })} />}
+          {classic && <>
           <Chips label="Face" value={face.kind} options={["digital", "analog"] as const} onPick={(kind) => set({ kind })} />
           <Thumbs label="Layout" value={face.layout} options={LAYOUTS[face.kind]} names={LAYOUT_NAMES} query={(layout) => qWith({ layout })} onPick={(layout) => set({ layout })} />
           <Thumbs label="Background" value={face.background} options={BACKGROUNDS} query={(background) => qWith({ background })} onPick={(background) => set({ background })} />
@@ -88,8 +93,9 @@ export function ClockFace({ supported }: { supported: boolean }) {
             <label class="chk"><input type="color" value={face.color} onInput={(e) => set({ color: (e.target as HTMLInputElement).value.toUpperCase() })} /> {face.kind === "digital" ? "Digits" : "Hands"}</label>
             <label class="chk"><input type="color" value={face.accent} onInput={(e) => set({ accent: (e.target as HTMLInputElement).value.toUpperCase() })} /> Accent</label>
           </div>
+          </>}
           <div class="row wrap">
-            {face.kind === "digital" && <label class="chk"><input type="checkbox" checked={face.format_24} onChange={(e) => set({ format_24: (e.target as HTMLInputElement).checked })} /> 24-hour</label>}
+            {(classic ? face.kind === "digital" : true) && <label class="chk"><input type="checkbox" checked={face.format_24} onChange={(e) => set({ format_24: (e.target as HTMLInputElement).checked })} /> 24-hour</label>}
             <label class="chk"><input type="checkbox" checked={face.show_date} onChange={(e) => set({ show_date: (e.target as HTMLInputElement).checked })} /> Date</label>
             <label class="chk"><input type="checkbox" disabled={!st?.weather_available} checked={face.weather && !!st?.weather_available} onChange={(e) => set({ weather: (e.target as HTMLInputElement).checked })} /> Weather</label>
           </div>
