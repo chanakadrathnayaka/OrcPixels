@@ -358,8 +358,8 @@ def test_a_weather_look_takes_its_sky_at_the_quarter_hour(monkeypatch):
 
 
 def test_a_clock_look_takes_its_sky_at_the_start_of_the_minute():
-    """Still: one picture a minute (the captain's saved answer). A sky taken by the second would
-    change the picture mid-minute, and the stage re-sends whenever its picture changes."""
+    """A sky taken by the second would change the picture mid-minute, and the stage re-sends whenever
+    its picture changes."""
     from orcpixels.looks.scene import for_clock, for_reading
     PLACE.OVERRIDE.update(home_lat=49.327, home_lon=-123.16)
     try:
@@ -442,24 +442,27 @@ def test_hearth_date_only_adds_a_line():
     assert _px(b, CV.hx("#e8b07a"), (14, 16, 50, 21))
 
 
-# ---- Hearth's fire moves. Intent (a requested feature): Hearth's fire is animated, as a short loop
-# inside the kit's budget and seam rules, and the framed clock stays as it was.
+# ---- the clock looks move. Intent (requested features): Hearth's fire is animated, then Nap cat and Day
+# arc with drifting clouds, each as a short loop inside the kit's budget and seam rules, and the clock
+# they show stays as it was.
 def moving_clock_looks():
     return [lk for lk in LOOKS.LOOKS.values() if lk.screen == "clock" and lk.frames > 1]
 
 
-def test_hearth_is_the_clock_look_that_moves():
-    assert [lk.id for lk in moving_clock_looks()] == ["hearth"]
+def test_every_clock_look_moves():
+    assert [lk.id for lk in moving_clock_looks()] == ["cat", "hearth", "arc"]
 
 
 @pytest.mark.parametrize("date", [None, "WED 30 SEP"])
 @pytest.mark.parametrize("h24", [True, False])
-@pytest.mark.parametrize("hour,minute", [(0, 5), (9, 41), (12, 30), (23, 59)])
+@pytest.mark.parametrize("hour,minute", [(0, 5), (9, 41), (12, 30), (19, 48), (23, 59)])
+@pytest.mark.parametrize("cond", ["sunny", "partly cloudy", "cloudy"])      # every sky the clock looks draw
 @pytest.mark.parametrize("look", moving_clock_looks(), ids=lambda lk: lk.id)
-def test_a_moving_clock_look_fits_one_send_and_loops_without_a_seam(look, hour, minute, h24, date):
+def test_a_moving_clock_look_fits_one_send_and_loops_without_a_seam(look, cond, hour, minute, h24, date):
     """Every frame differs from the last, frame N equals frame 0 so the loop closes, and the loop is at
     most the studio's 15 KB, as for the weather looks."""
-    s = Scene(h=hour + minute / 60, condition="sunny", t=0, hour=hour, minute=minute, h24=h24, date=date)
+    s = Scene(h=hour + minute / 60, condition=cond, t=0, hour=hour, minute=minute, h24=h24, date=date,
+              next_sun=("RISE", 10, 58))
     frames = [render_scene(look, s, i) for i in range(look.frames)]
     assert all(frames[i].tobytes() != frames[i - 1].tobytes() for i in range(look.frames))
     assert render_scene(look, s, look.frames).tobytes() == frames[0].tobytes()
@@ -485,6 +488,97 @@ def test_hearth_moves_only_the_fire_and_the_candle_and_keeps_the_framed_clock(da
     assert {(x, y) for (x, y) in fireplace if 21 <= x <= 42 and 38 <= y <= 58}     # and so does the fire
     for im in frames[1:]:
         assert im.crop((9, 0, 55, 28)).tobytes() == frames[0].crop((9, 0, 55, 28)).tobytes()
+
+
+def ink_in(im, colours, box):
+    """The pixels of these colours inside box (x0, y0, x1, y1), its last column and row left out."""
+    want = {CV.hx(c) for c in colours}
+    x0, y0, x1, y1 = box
+    return {(x, y) for x in range(x0, x1) for y in range(y0, y1) if im.getpixel((x, y)) in want}
+
+
+def loop_frames(look_id, h, cond="sunny", **kw):
+    """Every frame of a clock look at design hour h, showing 4:18 pm on a dated face with a sun line."""
+    s = Scene(h=h, condition=cond, t=0, hour=16, minute=18, h24=False, date="SUN 20 DEC",
+              next_sun=("SET", 16, 30), **kw)
+    lk = LOOKS.LOOKS[look_id]
+    return [render_scene(lk, s, i) for i in range(lk.frames)]
+
+
+@pytest.mark.parametrize("h", [12.5, 22.5])
+@pytest.mark.parametrize("cond", ["sunny", "cloudy"])
+def test_nap_cats_time_and_date_hold_still_while_it_moves(cond, h):
+    """The digits below the cat's tail and the date are the same pixels in every frame; by day, with no
+    stars to twinkle, so is everything from there down."""
+    text = ("#fff8e8", "#ffe0a3")                                        # the digits' ink and the date's
+    frames = loop_frames("cat", h, cond)
+    still = ink_in(frames[0], text, (0, 23, 64, 45))
+    assert len(still) > 200
+    for im in frames[1:]:
+        assert ink_in(im, text, (0, 23, 64, 45)) == still
+        if h == 12.5:
+            assert im.crop((0, 23, 64, 64)).tobytes() == frames[0].crop((0, 23, 64, 64)).tobytes()
+
+
+def test_the_nap_cat_breathes_once_a_loop():
+    """Its back, the fur's top row, is at y=15 at rest and one pixel higher while it holds a breath, up
+    once and down once in the loop."""
+    tops = [min(y for _, y in ink_in(im, ["#ffaf7a"], (30, 0, 64, 20))) for im in loop_frames("cat", 12.5)]
+    assert tops[0] == 15 and set(tops) == {14, 15}
+    assert sum(a != b for a, b in zip(tops, tops[1:] + tops[:1])) == 2
+
+
+CLOUD_INK = {"cat": ("#ffffff", "#d3dcea"), "arc": ("#f2e6f2", "#ffffff", "#d79ad1")}      # by day
+SKY = {"cat": (0, 0, 64, 15), "arc": (0, 8, 64, 34)}          # above the cat and the digits; above the hills
+
+
+@pytest.mark.parametrize("look_id", ["cat", "arc"])
+def test_the_cloud_of_a_cloudy_sky_drifts_one_way_across_the_loop(look_id):
+    """The first half of the loop holds frame 0's cloud, further left in every frame as it sails off the
+    edge."""
+    clouds = [ink_in(im, CLOUD_INK[look_id], SKY[look_id]) for im in loop_frames(look_id, 12.5, "cloudy")]
+    gone = [min(d for d in range(16) if {(x - d, y) for x, y in clouds[0] if x >= d} <= cloud) for cloud in clouds[:6]]
+    assert gone[0] == 0 and all(1 <= b - a <= 3 for a, b in zip(gone, gone[1:])), gone
+
+
+@pytest.mark.parametrize("look_id", ["cat", "arc"])
+def test_a_clear_sky_has_small_clouds_that_form_drift_and_melt(look_id):
+    """Without weather on the face the sky is the clear one, so it needs clouds of its own to move. The
+    right-hand one: absent at frame 0, then moving left in every frame it is there."""
+    x0, y0, x1, y1 = SKY[look_id]
+    clouds = [ink_in(im, CLOUD_INK[look_id], (36, y0, x1, y1)) for im in loop_frames(look_id, 9.0)]
+    there = [i for i, c in enumerate(clouds) if c]
+    assert not clouds[0] and there == list(range(there[0], there[-1] + 1)) and len(there) >= 6
+    centre = [sum(x for x, _ in clouds[i]) / len(clouds[i]) for i in there]
+    assert all(b < a for a, b in zip(centre, centre[1:])), centre
+
+
+@pytest.mark.parametrize("h", [12.9, 0.9], ids=["sun", "moon"])
+def test_day_arcs_sun_and_moon_glide_two_pixels_either_side_of_the_hour(h):
+    """At these hours the sun, and the full moon, stand at the top of the arc, where along the arc is
+    sideways."""
+    def centre(im):
+        disc = ink_in(im, ["#ffe3b8"], (0, 8, 64, 34))
+        core = [(x, y) for x, y in disc if {(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)} <= disc]     # no star, no dot
+        return sum(x for x, _ in core) / len(core), sum(y for _, y in core) / len(core)
+    at = [centre(im) for im in loop_frames("arc", h, phase=0.5)]
+    assert [round(x - at[0][0], 3) for x, _ in at] == [0, 1, 2, 2, 1, 0, -1, -2, -2, -1]
+    assert {y for _, y in at} == {at[0][1]}
+
+
+@pytest.mark.parametrize("h", [12.5, 22.5])
+@pytest.mark.parametrize("cond", ["sunny", "cloudy"])
+def test_day_arcs_text_and_valley_hold_still_and_no_cloud_touches_the_date(cond, h):
+    """The sun line, the date and everything from the cabin down are the same in every frame. At night the
+    date's ink is a cloud's highlight, so a cloud among its letters would swallow them: none comes within
+    a pixel of the date's box."""
+    frames = loop_frames("arc", h, cond)
+    ink = CV.hx("#8a73c2" if h == 22.5 else "#2e2752")
+    letters = [(x, y) for t, x0, y0 in (("SET 4:30", 2, 2), ("SUN 20 DEC", 26, 8)) for x, y, _ in CV.glyph_cells(t, x0, y0, 1)]
+    for im in frames:
+        assert all(im.getpixel(p) == ink for p in letters)
+        assert im.crop((0, 46, 64, 64)).tobytes() == frames[0].crop((0, 46, 64, 64)).tobytes()
+        assert not ink_in(im, ["#534a8a"] if h == 22.5 else ["#ffffff", "#f2e6f2"], (25, 8, 64, 14))
 
 
 def test_hearth_follows_12_and_24_hour():

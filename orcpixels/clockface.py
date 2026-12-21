@@ -3,7 +3,7 @@ frame shape and an optional weather line.
 
 Unlike the device clock (/api/clock, drawn by the sign itself), these faces are drawn here
 and sent once a minute: one picture, or a short loop as a GIF that shows the same time in every
-frame, for a digital face whose colon blinks and for a look that moves (Hearth's fire). There is no
+frame, for a digital face whose colon blinks and for a look that moves. There is no
 seconds hand because each send costs a BLE transfer. Weather comes from the Live Data "Weather now"
 feed, so it needs the same home location setting and adds no new service.
 """

@@ -351,11 +351,12 @@ def test_a_full_weather_scene_sends_the_looks_loop_and_redraws_when_the_look_cha
     assert len(gifs) == 2 and gifs[1] == W.render_gif(rig.d["reading"])
 
 
-def test_a_full_clock_slot_with_hearth_stays_the_still_first_frame():
-    """Intent: Hearth's fire moves on the Clock screen only; a Studio clock slot keeps sending one
-    still picture, the loop's first frame."""
+@pytest.mark.parametrize("look", ["cat", "hearth", "arc"])
+def test_a_full_clock_slot_with_a_moving_look_stays_the_still_first_frame(look):
+    """Intent (requested with each look's motion): the looks move on the Clock screen only; a Studio
+    clock slot keeps sending one still picture, the loop's first frame."""
     rig = Rig([ST.Scene(layout="full", widgets=["clock"])], dwell=600)
-    rig.d = {**data(), "face": CF.FaceConfig(look="hearth")}
+    rig.d = {**data(), "face": CF.FaceConfig(look=look)}
     rig.start()
     assert rig.sign.sent == [("image", CF.loop_of(rig.d["face"], rig.d["now"])[0][0].tobytes())]
 

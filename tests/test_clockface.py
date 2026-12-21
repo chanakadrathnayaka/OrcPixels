@@ -2,9 +2,11 @@
 shape, plus an optional weather line, on a 64x64 display."""
 import asyncio
 import datetime as dt
+import io
 import json
 
 import pytest
+from PIL import Image, ImageChops
 
 from orcpixels import clockface as CF
 from orcpixels import settings as S
@@ -236,9 +238,6 @@ def test_preview_route_takes_background_and_layout(app):
 
 def test_thumbnail_previews_are_64x64_and_differ_per_style(app):
     """Captain: see each clock style as a small picture before selecting it."""
-    import io
-    from PIL import Image
-
     def thumb(query):
         st, png = asgi(app, "GET", "/api/clockface/preview.png", query=query + "&scale=1")
         assert st == 200
@@ -267,7 +266,7 @@ def test_a_look_draws_its_own_face_and_keeps_24_hour_date_and_weather():
     # a look ignores the classic layout, colours and shape
     assert CF.render(CF.FaceConfig(look="cat", color="#ff0000", shape="square", background="dusk"), NOW).tobytes() \
         == CF.render(CF.FaceConfig(look="cat", color="#00ff00", shape="rounded", layout="stacked"), NOW).tobytes()
-    assert CF.render(base, NOW).tobytes() == CF.render(base, NOW).tobytes()      # a still: same minute, same picture
+    assert CF.render(base, NOW).tobytes() == CF.render(base, NOW).tobytes()      # the same minute draws the same picture
 
 
 def test_a_look_changes_with_the_minute_and_the_other_sizes_ignore_it():
@@ -318,20 +317,36 @@ def test_day_arc_shows_a_sun_line_only_with_a_home_location(monkeypatch):
     assert CF.render(cfg, NOW).tobytes() != with_home.tobytes()
 
 
-# ---- Hearth's fire moves. Intent (a requested feature): Hearth's fire is animated. It goes to the sign
-# as its loop, sent again each minute with that minute's time; a face with nothing that moves is one
-# picture a minute.
-from orcpixels.looks import hearth as HEARTH          # noqa: E402
+# ---- the looks move. Intent (requested features): Hearth's fire is animated, then Nap cat and Day arc
+# with drifting clouds. A look goes to the sign as its loop, sent again each minute with that minute's
+# time; a face with nothing that moves is one picture a minute.
+from orcpixels import looks as LOOKS                   # noqa: E402
 from orcpixels.render import gif_frames                # noqa: E402
 from orcpixels.sources import livefeeds as LF          # noqa: E402
 
-CLOCK_AREA = (9, 0, 55, 28)        # the framed time and date, the wall around them and the mantel
+# What holds the time and stands still by day: Hearth's framed clock with the wall and the mantel around
+# it, Nap cat's digits below the cat's tail with the date and the roofs, Day arc's valley.
+CLOCK_AREA = {"hearth": (9, 0, 55, 28), "cat": (0, 23, 64, 64), "arc": (0, 46, 64, 64)}
 
 
-def test_hearth_is_sent_as_its_loop_and_again_each_minute_with_the_new_time(settings_file, monkeypatch):
-    t = [1797812280.0]                                   # 20 Dec 2026, 4:18 pm in the suite's zone
+def same_picture(a, b):
+    """Equal but for the GIF's shared palette, which at some hours rounds a look's colour that lies close
+    to one of the sky's: by 5 of 255 at most over a whole day of Nap cat and Day arc."""
+    return a.size == b.size and max(hi for _, hi in ImageChops.difference(a, b).getextrema()) <= 5
+
+
+@pytest.fixture
+def clock_at(monkeypatch):
+    """The engine's clock held at 20 Dec 2026, 4:18 pm in the suite's zone; the test moves it."""
+    t = [1797812280.0]
     monkeypatch.setattr(CF, "time", type("Clock", (), {"time": staticmethod(lambda: t[0])}))
-    cfg = CF.FaceConfig(look="hearth", format_24=False)
+    return t
+
+
+@pytest.mark.parametrize("look", list(CLOCK_AREA))
+def test_a_moving_look_is_sent_as_its_loop_and_again_each_minute_with_the_new_time(settings_file, clock_at, look):
+    t, area, lk = clock_at, CLOCK_AREA[look], LOOKS.get(look, "clock")
+    cfg = CF.FaceConfig(look=look, format_24=False)
 
     async def go():
         sign = FakeSign()
@@ -345,20 +360,20 @@ def test_hearth_is_sent_as_its_loop_and_again_each_minute_with_the_new_time(sett
     assert sign.sent == [] and len(sign.gifs) == 2 and sign.showing == ("face", "digital clock face")
     for gif, epoch in zip(sign.gifs, (1797812280.0, 1797812340.0)):
         frames, durations = gif_frames(gif)
-        assert len(frames) == HEARTH.LOOP == 8 and durations == [HEARTH.FRAME_MS] * 8
+        assert len(frames) == lk.frames > 1 and durations == [lk.frame_ms] * lk.frames
         still = CF.render(cfg, LF.pt(epoch))             # the minute's own picture, as the stage draws it
-        assert frames[0].tobytes() == still.tobytes()
+        assert same_picture(frames[0], still)
         for f in frames:
-            assert f.crop(CLOCK_AREA).tobytes() == still.crop(CLOCK_AREA).tobytes()
-    first, second = (gif_frames(g)[0][0].crop(CLOCK_AREA).tobytes() for g in sign.gifs)
+            assert f.crop(area).tobytes() == still.crop(area).tobytes()
+    first, second = (gif_frames(g)[0][0].crop(area).tobytes() for g in sign.gifs)
     assert first != second                               # 4:18 became 4:19
 
 
-@pytest.mark.parametrize("face", [{"look": "cat"}, {"look": "arc"}, {"layout": "stacked"}, {"layout": "split"},
+@pytest.mark.parametrize("face", [{"layout": "stacked"}, {"layout": "split"},
                                   {"kind": "analog"}, {"kind": "analog", "layout": "bigdate"}],
                          ids=lambda f: "-".join(f.values()))
 def test_a_face_with_nothing_that_moves_is_one_picture_a_minute(settings_file, face):
-    """Analog faces, the digital layouts without a colon and the still looks."""
+    """Analog faces and the digital layouts without a colon."""
     async def go():
         sign = FakeSign()
         eng = CF.FaceEngine(sign, FakeAuto(), lambda: [])
@@ -370,19 +385,22 @@ def test_a_face_with_nothing_that_moves_is_one_picture_a_minute(settings_file, f
     assert CF.loop_of(CF.FaceConfig(**face), NOW)[0][0].tobytes() == CF.render(CF.FaceConfig(**face), NOW).tobytes()
 
 
-def test_the_page_previews_hearth_as_its_loop_and_a_still_face_as_one_frame(app):
+@pytest.mark.parametrize("look", list(CLOCK_AREA))
+def test_the_page_previews_a_moving_look_as_its_loop(app, clock_at, look):
+    lk = LOOKS.get(look, "clock")
     st, body = asgi(app, "GET", "/api/clockface")
-    assert st == 200 and body["animated_looks"] == ["hearth"]
-    st, gif = asgi(app, "GET", "/api/clockface/preview.gif", query="look=hearth&format_24=false&scale=1")
+    assert st == 200 and look in body["animated_looks"]
+    st, gif = asgi(app, "GET", "/api/clockface/preview.gif", query=f"look={look}&format_24=false&scale=1")
     assert st == 200 and gif[:6] == b"GIF89a"
     frames, durations = gif_frames(gif)
-    assert len(frames) == 8 and durations == [HEARTH.FRAME_MS] * 8
-    assert len({f.tobytes() for f in frames}) == 8
-    st, png = asgi(app, "GET", "/api/clockface/preview.png", query="look=hearth&format_24=false&scale=1")
-    from PIL import Image
-    import io
-    assert Image.open(io.BytesIO(png)).convert("RGB").tobytes() == frames[0].tobytes()
-    st, gif = asgi(app, "GET", "/api/clockface/preview.gif", query="look=cat&scale=2")
+    assert len(frames) == lk.frames > 1 and durations == [lk.frame_ms] * lk.frames
+    assert len({f.tobytes() for f in frames}) == lk.frames
+    st, png = asgi(app, "GET", "/api/clockface/preview.png", query=f"look={look}&format_24=false&scale=1")
+    assert same_picture(Image.open(io.BytesIO(png)).convert("RGB"), frames[0])
+
+
+def test_the_page_previews_a_still_face_as_one_frame_and_refuses_a_weather_look(app):
+    st, gif = asgi(app, "GET", "/api/clockface/preview.gif", query="kind=analog&scale=2")
     assert st == 200 and len(gif_frames(gif)[0]) == 1 and gif_frames(gif)[0][0].size == (128, 128)
     assert asgi(app, "GET", "/api/clockface/preview.gif", query="look=glass")[0] == 422
 
@@ -390,8 +408,6 @@ def test_the_page_previews_hearth_as_its_loop_and_a_still_face_as_one_frame(app)
 # ---- the digital clock's colon blinks. Intent (a requested feature): the hour-minute separator on
 # the digital clock blinks once a second, sent as a short loop each minute inside the send budget; the
 # page's preview blinks the same way, and 24-hour, Date and Weather keep working.
-from PIL import Image, ImageChops                      # noqa: E402
-
 from orcpixels.studio import BIG_GIF                   # noqa: E402
 
 DIGITS, DOTS = (0xFF, 0xFC, 0x41), (0xFF, 0x86, 0x47)  # a face's colours, as picked on the Clock page
