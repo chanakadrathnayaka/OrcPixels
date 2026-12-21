@@ -431,17 +431,60 @@ def test_cozy_looks_use_their_own_palettes():
         assert any(_px(im, CV.hx(c), (0, 0, 64, 64)) for c in lk.palette)
 
 
-def test_hearth_still_is_the_card_picture_and_a_date_only_adds_a_line():
-    """Hearth is a still of the minute with the fire up. The card has no date, so a date changes
-    the frame and the digits stay the same text."""
+def test_hearth_date_only_adds_a_line():
+    """The card has no date, so a date changes the frame and the digits stay the same text."""
     lk = LOOKS.LOOKS["hearth"]
-    assert lk.frames == 1
     s = Scene(h=12.5, condition="sunny", t=0, hour=12, minute=30, h24=False)
     dated = Scene(h=12.5, condition="sunny", t=0, hour=12, minute=30, h24=False, date="WED 30 SEP")
     a, b = render_scene(lk, s, 0), render_scene(lk, dated, 0)
     assert a.tobytes() != b.tobytes()
     assert a.crop((0, 28, 64, 64)).tobytes() == b.crop((0, 28, 64, 64)).tobytes()      # below the mantel nothing moves
     assert _px(b, CV.hx("#e8b07a"), (14, 16, 50, 21))
+
+
+# ---- Hearth's fire moves. Intent (a requested feature): Hearth's fire is animated, as a short loop
+# inside the kit's budget and seam rules, and the framed clock stays as it was.
+def moving_clock_looks():
+    return [lk for lk in LOOKS.LOOKS.values() if lk.screen == "clock" and lk.frames > 1]
+
+
+def test_hearth_is_the_clock_look_that_moves():
+    assert [lk.id for lk in moving_clock_looks()] == ["hearth"]
+
+
+@pytest.mark.parametrize("date", [None, "WED 30 SEP"])
+@pytest.mark.parametrize("h24", [True, False])
+@pytest.mark.parametrize("hour,minute", [(0, 5), (9, 41), (12, 30), (23, 59)])
+@pytest.mark.parametrize("look", moving_clock_looks(), ids=lambda lk: lk.id)
+def test_a_moving_clock_look_fits_one_send_and_loops_without_a_seam(look, hour, minute, h24, date):
+    """Every frame differs from the last, frame N equals frame 0 so the loop closes, and the loop is at
+    most the studio's 15 KB, as for the weather looks."""
+    s = Scene(h=hour + minute / 60, condition="sunny", t=0, hour=hour, minute=minute, h24=h24, date=date)
+    frames = [render_scene(look, s, i) for i in range(look.frames)]
+    assert all(frames[i].tobytes() != frames[i - 1].tobytes() for i in range(look.frames))
+    assert render_scene(look, s, look.frames).tobytes() == frames[0].tobytes()
+    assert len(encode_gif(frames, look.frame_ms)) <= BIG_GIF
+
+
+CANDLE_FLAME = {(6, 16), (7, 16), (6, 17), (7, 17)}
+FIREPLACE = (0, 28, 64, 64)          # the bricks, the opening, the fire and the hearth below the mantel
+
+
+@pytest.mark.parametrize("date", [None, "WED 30 SEP"])
+def test_hearth_moves_only_the_fire_and_the_candle_and_keeps_the_framed_clock(date):
+    """Only the fireplace and the candle's flame change between frames; the framed time, the date, the
+    wall and the mantel are the same picture in every frame."""
+    lk = LOOKS.LOOKS["hearth"]
+    s = Scene(h=16.3, condition="sunny", t=0, hour=16, minute=18, h24=True, date=date)
+    frames = [render_scene(lk, s, i) for i in range(lk.frames)]
+    changed = {(x, y) for im in frames[1:] for x in range(64) for y in range(64)
+               if im.getpixel((x, y)) != frames[0].getpixel((x, y))}
+    fireplace = {(x, y) for (x, y) in changed if y >= FIREPLACE[1]}
+    assert changed - fireplace <= CANDLE_FLAME
+    assert changed & CANDLE_FLAME                                                  # the candle flickers
+    assert {(x, y) for (x, y) in fireplace if 21 <= x <= 42 and 38 <= y <= 58}     # and so does the fire
+    for im in frames[1:]:
+        assert im.crop((9, 0, 55, 28)).tobytes() == frames[0].crop((9, 0, 55, 28)).tobytes()
 
 
 def test_hearth_follows_12_and_24_hour():

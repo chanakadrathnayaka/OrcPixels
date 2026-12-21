@@ -351,6 +351,15 @@ def test_a_full_weather_scene_sends_the_looks_loop_and_redraws_when_the_look_cha
     assert len(gifs) == 2 and gifs[1] == W.render_gif(rig.d["reading"])
 
 
+def test_a_full_clock_slot_with_hearth_stays_the_still_first_frame():
+    """Intent: Hearth's fire moves on the Clock screen only; a Studio clock slot keeps sending one
+    still picture, the loop's first frame."""
+    rig = Rig([ST.Scene(layout="full", widgets=["clock"])], dwell=600)
+    rig.d = {**data(), "face": CF.FaceConfig(look="hearth")}
+    rig.start()
+    assert rig.sign.sent == [("image", CF.loop_of(rig.d["face"], rig.d["now"])[0][0].tobytes())]
+
+
 # ---- the calendar's Moon page (ORCP-62): a 64x64 calendar slot draws the saved calendar look
 
 def test_a_full_calendar_slot_draws_the_saved_look_and_smaller_slots_keep_the_grid():
