@@ -123,7 +123,6 @@ def _render_look(cfg: FaceConfig, now, weather: Optional[dict]) -> Image.Image:
 
 
 STILL_MS = 1000             # the frame time a one-picture face is previewed with
-BLINK_MS = 500              # the colon is lit for this long, then dark for as long: one blink a second
 
 
 def animated_looks() -> list[str]:
@@ -135,12 +134,12 @@ def colon_blinks(cfg: FaceConfig) -> bool:
     return cfg.look == LOOKS.CLASSIC and cfg.kind == "digital" and cfg.layout in COLON_LAYOUTS
 
 
-def loop_of(cfg: FaceConfig, now, weather: Optional[dict] = None) -> tuple[list[Image.Image], int]:
-    """What the 64x64 sign gets for this minute and the frame time (ms): a digital face with its colon
-    lit and then dark, every frame of a look that moves, else the one picture render() draws. All
+def loop_of(cfg: FaceConfig, now, weather: Optional[dict] = None) -> tuple[list[Image.Image], int | tuple[int, ...]]:
+    """What the 64x64 sign gets for this minute and its frame time or times (ms): a digital face with its
+    colon lit and then dark, every frame of a look that moves, else the one picture render() draws. All
     frames show this minute's time, and the first is always render()'s picture."""
     if colon_blinks(cfg):
-        return [render(cfg, now, weather), render(cfg, now, weather, colon=False)], BLINK_MS
+        return [render(cfg, now, weather), render(cfg, now, weather, colon=False)], LOOK_SCENE.BLINK_MS
     lk = LOOKS.get(cfg.look, "clock")
     if lk is None or lk.frames == 1:
         return [render(cfg, now, weather)], STILL_MS
@@ -487,7 +486,7 @@ class FaceEngine:
         now = now or LF.pt(time.time())
         return render(cfg or self.cfg, now, self.feed.value if self.feed.usable else None)
 
-    def loop(self, cfg: Optional[FaceConfig] = None, now=None) -> tuple[list[Image.Image], int]:
+    def loop(self, cfg: Optional[FaceConfig] = None, now=None) -> tuple[list[Image.Image], int | tuple[int, ...]]:
         now = now or LF.pt(time.time())
         return loop_of(cfg or self.cfg, now, self.feed.value if self.feed.usable else None)
 

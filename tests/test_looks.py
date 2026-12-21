@@ -337,7 +337,8 @@ def test_registry_lists_classic_first_and_each_look_on_its_screen():
     assert LOOKS.get("glass", "weather") is not None and LOOKS.get("glass", "clock") is None
     assert LOOKS.get("classic", "weather") is None and LOOKS.get("nope", "clock") is None
     for lk in LOOKS.LOOKS.values():
-        assert lk.screen in ("weather", "clock", "calendar") and lk.frames >= 1 and lk.frame_ms > 0 and lk.palette
+        assert lk.screen in ("weather", "clock", "calendar") and lk.frames >= 1 and lk.palette
+        assert len(lk.frame_ms) == lk.frames if isinstance(lk.frame_ms, tuple) else lk.frame_ms > 0
         assert all(len(c) == 7 and c[0] == "#" for c in lk.palette)
 
 
@@ -444,7 +445,31 @@ def test_hearth_date_only_adds_a_line():
 
 # ---- the clock looks move. Intent (requested features): Hearth's fire is animated, then Nap cat and Day
 # arc with drifting clouds, each as a short loop inside the kit's budget and seam rules, and the clock
-# they show stays as it was.
+# they show stays as it was but for its colon, which blinks.
+def colon_dots(x, y, scale):
+    """The two dots of a colon drawn `scale` times the 3x5 font's size with its top left at (x, y). At
+    three times, Nap cat's soft digits, each dot has its four corners cut off."""
+    corners = {(0, 0), (0, 2), (2, 0), (2, 2)} if scale == 3 else set()
+    return {(x + i, y + row * scale + j) for row in (1, 3) for i in range(scale) for j in range(scale) if (i, j) not in corners}
+
+
+def and_shadow(dots):
+    return dots | {(x + 1, y + 1) for x, y in dots}
+
+
+def without(im, pixels):
+    """The picture with these pixels painted over, to compare the rest of it."""
+    im = im.copy()
+    for p in pixels:
+        im.putpixel(p, (0, 0, 0))
+    return im
+
+
+# The colon of "4:18", which loop_frames shows, and the colours of its dots and their shadow.
+COLON = {"cat": (colon_dots(25, 20, 3), "#fff8e8", "#a33f5c"), "hearth": (colon_dots(27, 4, 2), "#ffe9c2", "#6e4a4a"),
+         "arc": (colon_dots(27, 53, 2), "#ffe3b8", "#2e2752")}
+
+
 def moving_clock_looks():
     return [lk for lk in LOOKS.LOOKS.values() if lk.screen == "clock" and lk.frames > 1]
 
@@ -474,20 +499,18 @@ FIREPLACE = (0, 28, 64, 64)          # the bricks, the opening, the fire and the
 
 
 @pytest.mark.parametrize("date", [None, "WED 30 SEP"])
-def test_hearth_moves_only_the_fire_and_the_candle_and_keeps_the_framed_clock(date):
-    """Only the fireplace and the candle's flame change between frames; the framed time, the date, the
-    wall and the mantel are the same picture in every frame."""
+def test_hearth_moves_only_the_fire_the_candle_and_the_colon_of_the_framed_clock(date):
+    """Only the fireplace, the candle's flame and the clock's colon change between frames; the framed
+    digits, the date, the wall and the mantel are the same picture in every frame."""
     lk = LOOKS.LOOKS["hearth"]
     s = Scene(h=16.3, condition="sunny", t=0, hour=16, minute=18, h24=True, date=date)
     frames = [render_scene(lk, s, i) for i in range(lk.frames)]
     changed = {(x, y) for im in frames[1:] for x in range(64) for y in range(64)
                if im.getpixel((x, y)) != frames[0].getpixel((x, y))}
     fireplace = {(x, y) for (x, y) in changed if y >= FIREPLACE[1]}
-    assert changed - fireplace <= CANDLE_FLAME
+    assert changed - fireplace - CANDLE_FLAME == and_shadow(colon_dots(31, 4 if date else 7, 2))      # of "16:18"
     assert changed & CANDLE_FLAME                                                  # the candle flickers
     assert {(x, y) for (x, y) in fireplace if 21 <= x <= 42 and 38 <= y <= 58}     # and so does the fire
-    for im in frames[1:]:
-        assert im.crop((9, 0, 55, 28)).tobytes() == frames[0].crop((9, 0, 55, 28)).tobytes()
 
 
 def ink_in(im, colours, box):
@@ -507,11 +530,28 @@ def loop_frames(look_id, h, cond="sunny", **kw):
 
 @pytest.mark.parametrize("h", [12.5, 22.5])
 @pytest.mark.parametrize("cond", ["sunny", "cloudy"])
+@pytest.mark.parametrize("look_id", list(COLON))
+def test_a_clock_looks_colon_is_whole_or_gone(look_id, cond, h):
+    """Intent (a requested fix): the colon blinks on Hearth, Nap cat and Day arc as on the digital face.
+    Half the frames show both dots with their shadow, and the other half show neither."""
+    dots, ink, shadow = COLON[look_id]
+    under = and_shadow(dots) - dots
+    frames = loop_frames(look_id, h, cond)
+    lit = [im for im in frames if all(im.getpixel(p) == CV.hx(ink) for p in dots)]
+    dark = [im for im in frames if not {im.getpixel(p) for p in dots | under} & {CV.hx(ink), CV.hx(shadow)}]
+    assert all(im.getpixel(p) == CV.hx(shadow) for im in lit for p in under)
+    assert len(lit) == len(dark) == len(frames) / 2
+
+
+@pytest.mark.parametrize("h", [12.5, 22.5])
+@pytest.mark.parametrize("cond", ["sunny", "cloudy"])
 def test_nap_cats_time_and_date_hold_still_while_it_moves(cond, h):
     """The digits below the cat's tail and the date are the same pixels in every frame; by day, with no
-    stars to twinkle, so is everything from there down."""
+    stars to twinkle, so is everything from there down. Only the colon comes and goes."""
     text = ("#fff8e8", "#ffe0a3")                                        # the digits' ink and the date's
     frames = loop_frames("cat", h, cond)
+    colon = and_shadow(COLON["cat"][0])
+    frames = [without(im, colon) for im in frames]
     still = ink_in(frames[0], text, (0, 23, 64, 45))
     assert len(still) > 200
     for im in frames[1:]:
@@ -562,22 +602,23 @@ def test_day_arcs_sun_and_moon_glide_two_pixels_either_side_of_the_hour(h):
         core = [(x, y) for x, y in disc if {(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)} <= disc]     # no star, no dot
         return sum(x for x, _ in core) / len(core), sum(y for _, y in core) / len(core)
     at = [centre(im) for im in loop_frames("arc", h, phase=0.5)]
-    assert [round(x - at[0][0], 3) for x, _ in at] == [0, 1, 2, 2, 1, 0, -1, -2, -2, -1]
+    assert [round(x - at[0][0], 3) for x, _ in at] == [0, 1, 2, 2, 2, 1, 0, -1, -2, -2, -2, -1]
     assert {y for _, y in at} == {at[0][1]}
 
 
 @pytest.mark.parametrize("h", [12.5, 22.5])
 @pytest.mark.parametrize("cond", ["sunny", "cloudy"])
 def test_day_arcs_text_and_valley_hold_still_and_no_cloud_touches_the_date(cond, h):
-    """The sun line, the date and everything from the cabin down are the same in every frame. At night the
-    date's ink is a cloud's highlight, so a cloud among its letters would swallow them: none comes within
+    """The sun line, the date and everything from the cabin down but the clock's colon are the same in
+    every frame. At night the date's ink is a cloud's highlight, so a cloud among its letters would swallow them: none comes within
     a pixel of the date's box."""
     frames = loop_frames("arc", h, cond)
     ink = CV.hx("#8a73c2" if h == 22.5 else "#2e2752")
+    colon = and_shadow(COLON["arc"][0])
     letters = [(x, y) for t, x0, y0 in (("SET 4:30", 2, 2), ("SUN 20 DEC", 26, 8)) for x, y, _ in CV.glyph_cells(t, x0, y0, 1)]
     for im in frames:
         assert all(im.getpixel(p) == ink for p in letters)
-        assert im.crop((0, 46, 64, 64)).tobytes() == frames[0].crop((0, 46, 64, 64)).tobytes()
+        assert without(im, colon).crop((0, 46, 64, 64)).tobytes() == without(frames[0], colon).crop((0, 46, 64, 64)).tobytes()
         assert not ink_in(im, ["#534a8a"] if h == 22.5 else ["#ffffff", "#f2e6f2"], (25, 8, 64, 14))
 
 

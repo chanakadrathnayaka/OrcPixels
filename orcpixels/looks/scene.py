@@ -5,7 +5,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .canvas import text_w
+from .canvas import DARK_COLON, text_w
 from .sky import design_hour, is_night, moon_phase_now, next_sun_event, slot_start
 
 # The eight conditions the weather screen knows (weather.CONDITIONS) -> what the cards draw.
@@ -91,8 +91,15 @@ def for_calendar(now: dt.datetime) -> Scene:
                  page_top=f"{now.strftime('%a').upper()} {now.strftime('%b').upper()}", page_day=str(now.day))
 
 
-def clock_text(s: Scene) -> str:
-    return hm(s.hour, s.minute, s.h24)
+BLINK_MS = 500              # a clock's colon is lit for this long, then dark for as long: one blink a second
+
+
+def clock_text(s: Scene, f: int = 0, blink: int = 1) -> str:
+    """The time as frame `f` of a loop shows it, `blink` being how many of its frames last BLINK_MS: the
+    colon is lit for that many, then dark for as many. The loop has to last whole seconds, or the colon
+    would stay lit or dark for longer where it repeats."""
+    t = hm(s.hour, s.minute, s.h24)
+    return t if f // blink % 2 == 0 else t.replace(":", DARK_COLON)
 
 
 def sun_line(s: Scene) -> Optional[str]:

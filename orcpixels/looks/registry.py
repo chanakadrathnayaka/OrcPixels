@@ -20,7 +20,7 @@ class Look:
     screen: str                      # "weather", "clock" or "calendar"
     palette: tuple[str, ...]
     frames: int                      # 1 for a still; a clock look with more is sent as a loop each minute
-    frame_ms: int
+    frame_ms: int | tuple[int, ...]  # one time for every frame, or a time for each
     draw: Callable[[Canvas, Scene, int], None]
 
 

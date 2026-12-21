@@ -1,6 +1,7 @@
 """Hearth (cozy_card.js): a fireplace at night with the time in a framed picture over the mantel. The
-fire, the candle and two sparks move in an 8-frame loop, sent again each minute with the new time;
-the framed clock and the wall above the mantel are the same in every frame.
+fire, the candle and two sparks move in an 8-frame loop, sent again each minute with the new time,
+and the clock's colon blinks once a loop; the rest of the framed clock and the wall above the mantel
+are the same in every frame.
 
 The card's motion runs at phase speeds that never repeat (0.9 and 1.3 radians a frame), so here every
 moving part is retimed to whole turns of the loop: frame LOOP draws exactly what frame 0 does, and
@@ -14,7 +15,10 @@ from .scene import Scene, clock_text
 
 PALETTE = ("#120e1a", "#241a2e", "#3d2a3a", "#6e4a4a", "#b07a5a", "#e8b07a", "#ffe9c2", "#d8573a")
 LOOP = 8
-FRAME_MS = 150           # a 1.2 s loop: quick enough to read as flicker on the sign
+# A 1 s loop, one blink of the colon, quick enough to read as flicker. A GIF times its frames in whole
+# hundredths of a second: an even 125 ms would be cut to 120 and the blink would run fast.
+FRAME_MS = (120, 130) * 4
+BLINK = 4                # frames in half a second: the colon is lit for that many, then dark
 TURN = 2 * math.pi / LOOP
 
 
@@ -37,7 +41,7 @@ def draw(c: Canvas, s: Scene, f: int = 0) -> None:
                 c.p(x, y, "#2f2236")
             if (x + y * 3) % 11 == 0 and y % 4 == 1:
                 c.p(x, y, "#2d2038")
-    t = clock_text(s)
+    t = clock_text(s, f, BLINK)
     if s.date:                                             # the card has no date: the frame grows to hold one
         c.rect(11, 1, 42, 23, "#b07a5a")
         c.rect(11, 1, 42, 1, "#e8b07a")
