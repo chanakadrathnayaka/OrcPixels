@@ -25,6 +25,9 @@ KEYS = (
 )
 GREY = {"sun": 0, "cloud": 0.35, "rain": 0.5, "snow": 0.4, "storm": 0.65}
 
+CLOUD_DAY = ("#ffffff", "#ffffff", "#d3dcea")            # base, highlight, shadow
+CLOUD_NIGHT = ("#7c82a8", "#a4a9cc", "#565c85")
+
 
 def is_night(h: float) -> bool:
     return h < 6.6 or h > 19.2
@@ -149,6 +152,27 @@ def cloud(c: Canvas, cx: float, cy: float, w: float, base: str, hi: str, sh: str
         y += 1
 
 
+def passing_cloud(c: Canvas, cx: float, cy: float, w: float, f: int, loop: int, travel: int, cols: tuple) -> None:
+    """A cloud that sails `travel` pixels to the left in a loop while the next one swells up behind it
+    and arrives where it started, so the drift is one way and frame `loop` is frame 0, the one cloud at
+    (cx, cy). The cloud is gone at the end of the loop, so `travel` has to carry it off the canvas. A
+    swelling cloud keeps its flat base on one line and starts slowly, so its top stays low until it is
+    nearly there (Day arc's date is right above its way in)."""
+    gone = jsround(travel * f / loop)
+    for left, size in ((gone, w), (gone - travel, w * (f / loop) ** 1.5)):
+        if left < travel and size >= 4:
+            cloud(c, cx - left, cy + (w - size) * 0.2, size, *cols)
+
+
+def puff(c: Canvas, cx: float, base: float, w: float, f: int, first: int, last: int, travel: int, cols: tuple) -> None:
+    """A small fair-weather cloud that swells, sails `travel` pixels to the left and melts between
+    frames `first` and `last`, and is not there in those two frames or outside them."""
+    u = (f - first) / (last - first)
+    size = w * math.sin(math.pi * u) if 0 < u < 1 else 0
+    if size >= 4:
+        cloud(c, cx - jsround(travel * u), base - size * 0.2, size, *cols)
+
+
 def sun(c: Canvas, cx: float, cy: float, r: float, f: int, core: str, ring: str, ray: Optional[str],
         loop: Optional[int] = None) -> None:
     """A disc with eight rays that turn 45 degrees (one ray's step) over the loop, their lengths
@@ -190,10 +214,11 @@ def moon_phase_now(now: dt.datetime) -> float:
 
 
 def sky(c: Canvas, box: tuple[int, int, int, int], h: float, wx: str, f: int, *, cx: float, cy: float,
-        cs: float, phase: float, with_sun: bool = True, loop: Optional[int] = None) -> None:
+        cs: float, phase: float, with_sun: bool = True, loop: Optional[int] = None, travel: int = 0) -> None:
     """The card's sky2: a gradient with the sun or moon, a cloud or a rain, snow or storm layer.
     wx is one of sun, cloud (sun and cloud; with_sun=False drops the sun for a plain cloudy
-    sky), rain, snow, storm. `loop` makes every motion repeat after that many frames."""
+    sky), rain, snow, storm. `loop` makes every motion repeat after that many frames; with `travel` as
+    well, the cloud sky's cloud sails that many pixels a loop (passing_cloud) where it otherwise sways."""
     from .layers import rain, snow
     x0, y0, x1, y1 = box
     w = x1 - x0
@@ -215,12 +240,18 @@ def sky(c: Canvas, box: tuple[int, int, int, int], h: float, wx: str, f: int, *,
                 else:
                     sun(c, cx + cs * 0.22, cy - cs * 0.18, max(3, jsround(cs * 0.17)), f, "#fff6c8",
                         "#ffcf5c", "#ffd98a", loop)
+            cols = CLOUD_NIGHT if night else CLOUD_DAY
             if loop is None:
                 drift = (f % 40) / 20 - 1
+            elif travel:
+                drift = -1                           # where the card's cloud is at frame 0
             else:                                    # out and back, so the loop closes
                 drift = 2 * (1 - abs(2 * f / loop - 1)) - 1
-            cloud(c, cx - cs * 0.05 + drift, cy + cs * 0.12, cs, "#7c82a8" if night else "#ffffff",
-                  "#a4a9cc" if night else "#ffffff", "#565c85" if night else "#d3dcea")
+            at = (cx - cs * 0.05 + drift, cy + cs * 0.12, cs)
+            if loop is not None and travel:
+                passing_cloud(c, *at, f, loop, travel, cols)
+            else:
+                cloud(c, *at, *cols)
         if wx in ("rain", "storm", "snow"):
             b = "#5a5d78" if wx == "storm" else "#e8ecf6" if wx == "snow" else "#a9b2c8"
             hi = "#7a7d98" if wx == "storm" else "#f0f3fa"

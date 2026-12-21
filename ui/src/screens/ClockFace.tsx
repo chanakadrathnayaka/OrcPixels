@@ -31,7 +31,7 @@ function Chips<T extends string>({ label, value, options, onPick, skip }:
   );
 }
 
-/** The face's picture: a face that moves on the sign (a blinking colon, Hearth) is previewed as the same loop. */
+/** The face's picture: a face that moves on the sign (a blinking colon, a moving look) is previewed as the same loop. */
 const previewSrc = (q: string, moving: boolean) =>
   moving ? `/api/clockface/preview.gif?${q}` : `/api/clockface/preview.png?${q}`;
 
