@@ -9,7 +9,7 @@ type Face = {
 };
 type Background = "black" | "night" | "gradient" | "grid" | "rain" | "dusk";
 type Layout = "classic" | "stacked" | "bigdate" | "numerals" | "split";
-type FaceState = { config: Face; running: boolean; error: string | null; weather_available: boolean; looks?: { id: string; name: string }[]; animated_looks?: string[] };
+type FaceState = { config: Face; running: boolean; error: string | null; weather_available: boolean; looks?: { id: string; name: string }[]; animated_looks?: string[]; blinking_layouts?: Layout[] };
 
 const SHAPES = ["plain", "square", "rounded", "circle"] as const;
 const BACKGROUNDS = ["black", "night", "gradient", "grid", "rain", "dusk"] as const;
@@ -31,7 +31,7 @@ function Chips<T extends string>({ label, value, options, onPick, skip }:
   );
 }
 
-/** The face's picture: a face that moves on the sign (Hearth) is previewed as the same loop. */
+/** The face's picture: a face that moves on the sign (a blinking colon, Hearth) is previewed as the same loop. */
 const previewSrc = (q: string, moving: boolean) =>
   moving ? `/api/clockface/preview.gif?${q}` : `/api/clockface/preview.png?${q}`;
 
@@ -71,6 +71,7 @@ export function ClockFace({ supported }: { supported: boolean }) {
   }).toString();
   const classic = (face.look ?? "classic") === "classic";
   const moving = (look: string) => (st?.animated_looks ?? []).includes(look);
+  const blinking = classic && face.kind === "digital" && (st?.blinking_layouts ?? []).includes(face.layout);
   const lookIds = (st?.looks ?? []).map((l) => l.id);
   const lookNames = Object.fromEntries((st?.looks ?? []).map((l) => [l.id, l.name]));
   const qWith = (p: Partial<Face>) => {
@@ -85,7 +86,7 @@ export function ClockFace({ supported }: { supported: boolean }) {
       <h2>Clock face</h2>
       <p class="muted">Drawn by this app and refreshed every minute. The display's own clock is below.</p>
       <div class="split">
-        <img class="preview" width="256" height="256" alt="Preview of the clock face" src={previewSrc(q, moving(face.look ?? "classic"))} />
+        <img class="preview" width="256" height="256" alt="Preview of the clock face" src={previewSrc(q, blinking || moving(face.look ?? "classic"))} />
         <div>
           {lookIds.length > 1 && <Thumbs label="Look" value={face.look ?? "classic"} options={lookIds} names={lookNames} query={(look) => qWith({ look })} onPick={(look) => set({ look })} moving={moving} />}
           {classic && <>

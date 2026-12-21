@@ -319,7 +319,7 @@ def test_day_arc_shows_a_sun_line_only_with_a_home_location(monkeypatch):
 
 
 # ---- Hearth's fire moves. Intent (a requested feature): Hearth's fire is animated. It goes to the sign
-# as its loop, sent again each minute with that minute's time; every other face and look is still one
+# as its loop, sent again each minute with that minute's time; a face with nothing that moves is one
 # picture a minute.
 from orcpixels.looks import hearth as HEARTH          # noqa: E402
 from orcpixels.render import gif_frames                # noqa: E402
@@ -354,17 +354,20 @@ def test_hearth_is_sent_as_its_loop_and_again_each_minute_with_the_new_time(sett
     assert first != second                               # 4:18 became 4:19
 
 
-@pytest.mark.parametrize("look", ["classic", "cat", "arc"])
-def test_every_other_face_is_still_one_picture_a_minute(settings_file, look):
+@pytest.mark.parametrize("face", [{"look": "cat"}, {"look": "arc"}, {"layout": "stacked"}, {"layout": "split"},
+                                  {"kind": "analog"}, {"kind": "analog", "layout": "bigdate"}],
+                         ids=lambda f: "-".join(f.values()))
+def test_a_face_with_nothing_that_moves_is_one_picture_a_minute(settings_file, face):
+    """Analog faces, the digital layouts without a colon and the still looks."""
     async def go():
         sign = FakeSign()
         eng = CF.FaceEngine(sign, FakeAuto(), lambda: [])
-        await eng.start(CF.FaceConfig(look=look))
+        await eng.start(CF.FaceConfig(**face))
         await eng.stop()
         return sign
     sign = asyncio.run(go())
     assert len(sign.sent) == 1 and sign.gifs == []
-    assert CF.loop_of(CF.FaceConfig(look=look), NOW)[0][0].tobytes() == CF.render(CF.FaceConfig(look=look), NOW).tobytes()
+    assert CF.loop_of(CF.FaceConfig(**face), NOW)[0][0].tobytes() == CF.render(CF.FaceConfig(**face), NOW).tobytes()
 
 
 def test_the_page_previews_hearth_as_its_loop_and_a_still_face_as_one_frame(app):
@@ -382,3 +385,76 @@ def test_the_page_previews_hearth_as_its_loop_and_a_still_face_as_one_frame(app)
     st, gif = asgi(app, "GET", "/api/clockface/preview.gif", query="look=cat&scale=2")
     assert st == 200 and len(gif_frames(gif)[0]) == 1 and gif_frames(gif)[0][0].size == (128, 128)
     assert asgi(app, "GET", "/api/clockface/preview.gif", query="look=glass")[0] == 422
+
+
+# ---- the digital clock's colon blinks. Intent (a requested feature): the hour-minute separator on
+# the digital clock blinks once a second, sent as a short loop each minute inside the send budget; the
+# page's preview blinks the same way, and 24-hour, Date and Weather keep working.
+from PIL import Image, ImageChops                      # noqa: E402
+
+from orcpixels.studio import BIG_GIF                   # noqa: E402
+
+DIGITS, DOTS = (0xFF, 0xFC, 0x41), (0xFF, 0x86, 0x47)  # a face's colours, as picked on the Clock page
+COLON_BOX = (31, 18, 33, 32)                           # the classic layout's two dots with the date line below
+
+
+def test_the_digital_colon_is_sent_blinking_once_a_second_and_again_each_minute(settings_file, monkeypatch):
+    t = [1797824520.0]                                 # 20 Dec 2026, 7:42 pm in the suite's zone
+    monkeypatch.setattr(CF, "time", type("Clock", (), {"time": staticmethod(lambda: t[0])}))
+    cfg = CF.FaceConfig(color="#FFFC41", accent="#FF8647")
+
+    async def go():
+        sign = FakeSign()
+        eng = CF.FaceEngine(sign, FakeAuto(), lambda: [])
+        await eng.start(cfg)
+        t[0] += 60
+        await eng._show()                              # what the engine's loop does at the next minute
+        await eng.stop()
+        return sign
+    sign = asyncio.run(go())
+    assert sign.sent == [] and len(sign.gifs) == 2 and sign.showing == ("face", "digital clock face")
+    lit = []
+    for gif in sign.gifs:
+        frames, durations = gif_frames(gif)
+        assert durations == [500, 500]                 # half a second lit, half a second dark
+        lit.append(frames[0].tobytes())
+        assert [f.getpixel((31, 18)) for f in frames] == [DOTS, (0, 0, 0)]
+        assert ImageChops.difference(*frames).getbbox() == COLON_BOX
+    assert lit[0] != lit[1]                            # 7:42 became 7:43
+
+
+@pytest.mark.parametrize("opts", [{}, {"format_24": False}, {"show_date": False}, {"weather": True},
+                                  {"shape": "rounded"}], ids=lambda o: next(iter(o), "plain"))
+@pytest.mark.parametrize("background", CF.BACKGROUNDS)
+@pytest.mark.parametrize("layout", ["classic", "bigdate"])
+def test_only_the_colon_changes_while_it_blinks_and_the_loop_fits_one_send(layout, background, opts):
+    """The digits, the AM/PM mark, the date, the weather and the background are the same in both frames,
+    and the loop is at most the studio's 15 KB."""
+    from orcpixels.render import encode_gif
+    cfg = CF.FaceConfig(layout=layout, background=background, color="#FFFC41", accent="#FF8647", **opts)
+    frames, ms = CF.loop_of(cfg, NOW, WX)
+    assert len(frames) == 2 and frames[0].tobytes() == CF.render(cfg, NOW, WX).tobytes()
+    left, top, right, bottom = ImageChops.difference(*frames).getbbox()
+    assert (right - left, bottom - top) == {"classic": (2, 14), "bigdate": (2, 7)}[layout]       # two dots, one over the other
+    colon = DOTS if layout == "classic" else DIGITS
+    changed = {(x, y) for x in range(left, right) for y in range(top, bottom)
+               if frames[0].getpixel((x, y)) != frames[1].getpixel((x, y))}
+    assert {frames[0].getpixel(p) for p in changed} == {colon}
+    bare = Image.new("RGB", (64, 64))
+    CF.draw_background(bare, background, DOTS)
+    assert all(frames[1].getpixel(p) == bare.getpixel(p) for p in changed)                       # the background shows through
+    gif = encode_gif(frames, ms)
+    assert ImageChops.difference(*gif_frames(gif)[0]).getbbox() == (left, top, right, bottom)
+    assert len(gif) <= BIG_GIF
+
+
+def test_the_page_previews_the_blinking_colon_as_the_display_shows_it(app):
+    st, body = asgi(app, "GET", "/api/clockface")
+    assert st == 200 and body["blinking_layouts"] == ["classic", "bigdate"]
+    for layout in body["blinking_layouts"]:
+        st, gif = asgi(app, "GET", "/api/clockface/preview.gif", query=f"layout={layout}&scale=1")
+        assert st == 200
+        frames, durations = gif_frames(gif)
+        assert durations == [500, 500] and frames[0].tobytes() != frames[1].tobytes()
+    st, gif = asgi(app, "GET", "/api/clockface/preview.gif", query="kind=analog&scale=1")
+    assert st == 200 and len(gif_frames(gif)[0]) == 1

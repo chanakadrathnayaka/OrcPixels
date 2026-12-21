@@ -2,10 +2,10 @@
 frame shape and an optional weather line.
 
 Unlike the device clock (/api/clock, drawn by the sign itself), these faces are drawn here
-and sent once a minute: one picture, or for a look that moves (Hearth's fire) its short loop as a
-GIF that shows the same time in every frame. There is no seconds hand because each send costs a
-BLE transfer. Weather comes from the Live Data "Weather now" feed, so it needs the same home
-location setting and adds no new service.
+and sent once a minute: one picture, or a short loop as a GIF that shows the same time in every
+frame, for a digital face whose colon blinks and for a look that moves (Hearth's fire). There is no
+seconds hand because each send costs a BLE transfer. Weather comes from the Live Data "Weather now"
+feed, so it needs the same home location setting and adds no new service.
 """
 from __future__ import annotations
 
@@ -42,6 +42,8 @@ BACKGROUNDS = ("black", "night", "gradient", "grid", "rain", "dusk")
 # written before layouts existed.
 LAYOUTS = {"digital": ("classic", "stacked", "bigdate", "split"),
            "analog": ("classic", "numerals", "bigdate")}
+# The digital layouts that draw a colon; stacked and split part the hours and minutes without one.
+COLON_LAYOUTS = ("classic", "bigdate")
 
 
 class FaceConfig(BaseModel):
@@ -121,6 +123,7 @@ def _render_look(cfg: FaceConfig, now, weather: Optional[dict]) -> Image.Image:
 
 
 STILL_MS = 1000             # the frame time a one-picture face is previewed with
+BLINK_MS = 500              # the colon is lit for this long, then dark for as long: one blink a second
 
 
 def animated_looks() -> list[str]:
@@ -128,9 +131,16 @@ def animated_looks() -> list[str]:
     return [lk.id for lk in LOOKS.LOOKS.values() if lk.screen == "clock" and lk.frames > 1]
 
 
+def colon_blinks(cfg: FaceConfig) -> bool:
+    return cfg.look == LOOKS.CLASSIC and cfg.kind == "digital" and cfg.layout in COLON_LAYOUTS
+
+
 def loop_of(cfg: FaceConfig, now, weather: Optional[dict] = None) -> tuple[list[Image.Image], int]:
-    """What the 64x64 sign gets for this minute and the frame time (ms): every frame of a look that
-    moves, all showing this minute's time, else the one picture render() draws."""
+    """What the 64x64 sign gets for this minute and the frame time (ms): a digital face with its colon
+    lit and then dark, every frame of a look that moves, else the one picture render() draws. All
+    frames show this minute's time, and the first is always render()'s picture."""
+    if colon_blinks(cfg):
+        return [render(cfg, now, weather), render(cfg, now, weather, colon=False)], BLINK_MS
     lk = LOOKS.get(cfg.look, "clock")
     if lk is None or lk.frames == 1:
         return [render(cfg, now, weather)], STILL_MS
@@ -159,7 +169,7 @@ def _extras(img: Image.Image, cfg: FaceConfig, now, wx: Optional[str], accent) -
     return 7 * len(lines)
 
 
-def _digital(img, cfg, now, wx, col, accent):
+def _digital(img, cfg, now, wx, col, accent, colon):
     h = now.hour if cfg.format_24 else (now.hour % 12 or 12)
     extras = (7 if cfg.show_date else 0) + (7 if cfg.weather and wx else 0)
     top = max(2, (64 - extras - 32) // 2 - 2)
@@ -167,8 +177,9 @@ def _digital(img, cfg, now, wx, col, accent):
     U2(img, 0 if framed else -1, top, f"{h:2d}" if not cfg.format_24 else f"{h:02d}", col)
     U2(img, 32 if framed else 33, top, f"{now.minute:02d}", col)
     d = ImageDraw.Draw(img)
-    for y in (top + 8, top + 20):
-        d.rectangle((31, y, 32, y + 1), fill=accent)
+    if colon:
+        for y in (top + 8, top + 20):
+            d.rectangle((31, y, 32, y + 1), fill=accent)
     if not cfg.format_24:
         draw_text(img, 3, top + 29, "PM" if now.hour >= 12 else "AM", accent)
 
@@ -302,8 +313,9 @@ def _date_block(img, cfg, now, wx, col, accent, y):
         draw_text(img, (64 - text_width(wx)) // 2, y + 28, wx, accent)
 
 
-def _bigdate_digital(img, cfg, now, wx, col, accent):
-    t = f"{now.hour if cfg.format_24 else (now.hour % 12 or 12)}:{now.minute:02d}"
+def _bigdate_digital(img, cfg, now, wx, col, accent, colon):
+    # a space is as wide as the colon in this font, so the digits hold still while it is dark
+    t = f"{now.hour if cfg.format_24 else (now.hour % 12 or 12)}{':' if colon else ' '}{now.minute:02d}"
     if not cfg.format_24:
         t += "P" if now.hour >= 12 else "A"
     U(img, (64 - big_w(t)) // 2, 0, t, col)
@@ -412,9 +424,9 @@ def _render_sized(cfg: FaceConfig, now, weather, w: int, h: int) -> Image.Image:
     return img
 
 
-def render(cfg: FaceConfig, now, weather: Optional[dict] = None, size=FULL) -> Image.Image:
+def render(cfg: FaceConfig, now, weather: Optional[dict] = None, size=FULL, colon: bool = True) -> Image.Image:
     """One frame, 64x64 unless `size` names another widget size. `now` is a datetime in the
-    display's zone."""
+    display's zone. `colon` False leaves out a 64x64 digital face's colon, the dark half of its blink."""
     w, h = normalise(size)
     if (w, h) != FULL:
         return _render_sized(cfg, now, weather, w, h)
@@ -435,14 +447,14 @@ def render(cfg: FaceConfig, now, weather: Optional[dict] = None, size=FULL) -> I
         return img
     _frame(ImageDraw.Draw(img), cfg.shape, accent)
     if cfg.layout == "bigdate":
-        _bigdate_digital(img, cfg, now, wx, col, accent)
+        _bigdate_digital(img, cfg, now, wx, col, accent, colon)
         return img
     if cfg.layout == "stacked":
         _stacked(img, cfg, now, wx, col, accent)
     elif cfg.layout == "split":
         _split(img, cfg, now, wx, col, accent)
     else:
-        _digital(img, cfg, now, wx, col, accent)
+        _digital(img, cfg, now, wx, col, accent, colon)
         _extras(img, cfg, now, wx, accent)
     return img
 
@@ -555,7 +567,8 @@ def install(app, sign, auto, live_engines) -> FaceEngine:
         from . import place as PLACE
         return {"config": eng.cfg.model_dump(), "running": eng.running and not eng.taken_over(),
                 "error": eng.error, "weather_available": PLACE.home() is not None,
-                "looks": LOOKS.listing("clock"), "animated_looks": animated_looks()}
+                "looks": LOOKS.listing("clock"), "animated_looks": animated_looks(),
+                "blinking_layouts": list(COLON_LAYOUTS)}
 
     @app.get("/api/clockface")
     async def get_face():
@@ -608,7 +621,8 @@ def install(app, sign, auto, live_engines) -> FaceEngine:
 
     @app.get("/api/clockface/preview.gif")
     async def preview_loop(cfg: FaceConfig = Depends(preview_config), scale: int = Query(4, ge=1, le=8)):
-        """The face as the sign gets it this minute: the loop of a look that moves, else one frame."""
+        """The face as the sign gets it this minute: the blinking colon's or a moving look's loop, else
+        one frame."""
         frames, ms = eng.loop(cfg)
         return Response(encode_gif([scaled(f, scale) for f in frames], ms), media_type="image/gif",
                         headers={"Cache-Control": "no-store"})
