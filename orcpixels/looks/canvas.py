@@ -50,7 +50,7 @@ def rnd(n: int) -> float:
     return (s % 10000) / 10000
 
 
-# 3x5 glyphs, row by row. Letters and digits are 3 wide, ":" "." and " " 1 wide, the degree sign 2.
+# 3x5 glyphs, row by row. Letters and digits are 3 wide, ":" and "." 1 wide, " " and the degree sign 2.
 GLYPHS = {
     "0": "111101101101111", "1": "010110010010111", "2": "111001111100111", "3": "111001011001111",
     "4": "101101111001001", "5": "111100111001111", "6": "111100111101111", "7": "111001010010010",
@@ -64,7 +64,8 @@ GLYPHS = {
     "Y": "101101010010010", "Z": "111001010100111", "-": "000000111000000", "%": "101001010100101",
     "/": "001001010100100",
 }
-NARROW = {":": "01010", ".": "00001", " ": "00000"}
+DARK_COLON = "\u2008"        # an unlit colon: as wide as ":", where " " would push the digits apart
+NARROW = {":": "01010", ".": "00001", " ": "00000", DARK_COLON: "00000"}
 TWO = {"\u00b0": "1111000000"}     # the degree sign is a 2x2 ring-less block, two pixels wide
 
 

@@ -1,10 +1,10 @@
 """Nap cat clock (cozy_card.js): big soft-cornered digits over a rooftop skyline with a cat asleep
 on the last digit. The sky follows the real hour; the weather only tints it.
 
-The cat breathes, its tail sways and clouds drift by in a 10-frame loop, sent again each minute with
-the new time; the digits, the date and the roofs are the same in every frame. The card's own motion
-never repeats, so here every moving part is retimed to close at frame LOOP. Frame 0 is still the card's
-picture, so the small clouds the card does not have are absent from it."""
+The cat breathes, its tail sways, clouds drift by and the colon blinks in a 12-frame loop, sent again
+each minute with the new time; the digits, the date and the roofs are the same in every frame. The
+card's own motion never repeats, so here every moving part is retimed to close at frame LOOP. Frame 0
+is still the card's picture, so the small clouds the card does not have are absent from it."""
 from __future__ import annotations
 
 import math
@@ -14,10 +14,11 @@ from .scene import Scene, clock_text
 from .sky import CLOUD_DAY, CLOUD_NIGHT, is_night, puff, sky
 
 PALETTE = ("#2a1b33", "#5c2a4f", "#a33f5c", "#ef6f6c", "#ffaf7a", "#ffe0a3", "#fff8e8", "#6ec7d6")
-LOOP = 10
-FRAME_MS = 350           # one breath in 3.5 s, slow enough to read as sleep
+LOOP = 12
+FRAME_MS = 250           # one breath in 3 s, slow enough to read as sleep
+BLINK = 2                # frames in half a second: the colon is lit for that many, then dark
 TURN = 2 * math.pi / LOOP
-BREATH = (0, 0, 1, 2, 2, 2, 1, 0, 0, 0)     # the back in each frame: 0 at rest, 1 rising or sinking, 2 a pixel up
+BREATH = (0, 0, 1, 2, 2, 2, 2, 1, 0, 0, 0, 0)     # the back in each frame: 0 at rest, 1 rising or sinking, 2 a pixel up
 
 ROOFS = ((0, 50, 9), (9, 46, 8), (17, 52, 7), (24, 47, 10), (34, 51, 6), (40, 45, 9), (49, 49, 8), (57, 47, 7))
 
@@ -29,7 +30,7 @@ def draw(c: Canvas, s: Scene, f: int = 0) -> None:
         loop=LOOP, travel=20)
     cols = CLOUD_NIGHT if night else CLOUD_DAY
     if wx == "sun":
-        puff(c, 30, 9, 11, f, 0, 8, 14, cols)
+        puff(c, 30, 9, 11, f, 0, 10, 14, cols)
     puff(c, 62, 8, 11, f, 2, LOOP, 14, cols)
     for i, (rx, ry, rw) in enumerate(ROOFS):
         c.rect(rx, ry, rw, 64 - ry, "#2a1b33")
@@ -39,7 +40,7 @@ def draw(c: Canvas, s: Scene, f: int = 0) -> None:
             if wx_ + 1 < rx + rw and rnd(i * 7 + w) > (0.3 if night else 0.75):
                 c.rect(wx_, wy, 2, 2, "#ffaf7a" if night else "#5c2a4f")
     c.rect(26, 43, 2, 4, "#2a1b33")
-    t = clock_text(s)
+    t = clock_text(s, f, BLINK)
     x0 = 32 - text_w(t, 3) // 2
     c.soft(t, x0, 20, 3, "#fff8e8", "#a33f5c")
     cx, cy = x0 + text_w(t, 3) - 14, 14

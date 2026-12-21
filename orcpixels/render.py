@@ -222,7 +222,7 @@ def scrolling_gif(text: str, icon: Image.Image | None = None, color=(80, 255, 40
     return encode_gif(frames, frame_ms), frames
 
 
-def encode_gif(frames: list[Image.Image], frame_ms: int | list[int] = 80) -> bytes:
+def encode_gif(frames: list[Image.Image], frame_ms: int | list[int] | tuple[int, ...] = 80) -> bytes:
     """Device-friendly GIF: one shared global palette, full-size frames
     (disposal=2, no transparency -> Pillow writes every frame at 64x16 instead of
     delta sub-rectangles), loop forever."""

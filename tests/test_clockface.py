@@ -321,18 +321,33 @@ def test_day_arc_shows_a_sun_line_only_with_a_home_location(monkeypatch):
 # with drifting clouds. A look goes to the sign as its loop, sent again each minute with that minute's
 # time; a face with nothing that moves is one picture a minute.
 from orcpixels import looks as LOOKS                   # noqa: E402
-from orcpixels.render import gif_frames                # noqa: E402
+from orcpixels.render import encode_gif, gif_frames    # noqa: E402
 from orcpixels.sources import livefeeds as LF          # noqa: E402
 
 # What holds the time and stands still by day: Hearth's framed clock with the wall and the mantel around
 # it, Nap cat's digits below the cat's tail with the date and the roofs, Day arc's valley.
 CLOCK_AREA = {"hearth": (9, 0, 55, 28), "cat": (0, 23, 64, 64), "arc": (0, 46, 64, 64)}
+# The box around the colon of "4:18" and "4:19", its shadow included, which is all that changes there.
+COLON_OF = {"hearth": (27, 6, 30, 13), "cat": (25, 23, 29, 33), "arc": (27, 55, 30, 62)}
 
 
 def same_picture(a, b):
     """Equal but for the GIF's shared palette, which at some hours rounds a look's colour that lies close
     to one of the sky's: by 5 of 255 at most over a whole day of Nap cat and Day arc."""
     return a.size == b.size and max(hi for _, hi in ImageChops.difference(a, b).getextrema()) <= 5
+
+
+def colon_times(gif, still, box):
+    """How the loop's colon blinks: [lit or not, for how many ms] for each spell while the loop plays twice
+    over. A frame's colon is lit when it is the one in `still`, a picture of the same minute."""
+    spells = []
+    for frame, ms in list(zip(*gif_frames(gif))) * 2:
+        lit = same_picture(frame.crop(box), still.crop(box))
+        if spells and spells[-1][0] == lit:
+            spells[-1][1] += ms
+        else:
+            spells.append([lit, ms])
+    return spells
 
 
 @pytest.fixture
@@ -359,14 +374,26 @@ def test_a_moving_look_is_sent_as_its_loop_and_again_each_minute_with_the_new_ti
     sign = asyncio.run(go())
     assert sign.sent == [] and len(sign.gifs) == 2 and sign.showing == ("face", "digital clock face")
     for gif, epoch in zip(sign.gifs, (1797812280.0, 1797812340.0)):
-        frames, durations = gif_frames(gif)
-        assert len(frames) == lk.frames > 1 and durations == [lk.frame_ms] * lk.frames
+        frames, _ = gif_frames(gif)
+        assert len(frames) == lk.frames > 1
         still = CF.render(cfg, LF.pt(epoch))             # the minute's own picture, as the stage draws it
         assert same_picture(frames[0], still)
+        for f in frames + [still]:
+            f.paste((0, 0, 0), COLON_OF[look])
         for f in frames:
             assert f.crop(area).tobytes() == still.crop(area).tobytes()
     first, second = (gif_frames(g)[0][0].crop(area).tobytes() for g in sign.gifs)
     assert first != second                               # 4:18 became 4:19
+
+
+@pytest.mark.parametrize("look", list(CLOCK_AREA))
+def test_a_moving_looks_colon_blinks_once_a_second_without_a_break_where_the_loop_repeats(clock_at, look):
+    """Intent (a requested fix): the colon on Hearth, Nap cat and Day arc blinks as the digital face's
+    does, half a second lit and half a second dark, also from one pass of the loop to the next."""
+    cfg = CF.FaceConfig(look=look, format_24=False)
+    now = LF.pt(clock_at[0])
+    spells = colon_times(encode_gif(*CF.loop_of(cfg, now)), CF.render(cfg, now), COLON_OF[look])
+    assert len(spells) >= 4 and spells == [[True, 500], [False, 500]] * (len(spells) // 2)
 
 
 @pytest.mark.parametrize("face", [{"layout": "stacked"}, {"layout": "split"},
@@ -392,11 +419,12 @@ def test_the_page_previews_a_moving_look_as_its_loop(app, clock_at, look):
     assert st == 200 and look in body["animated_looks"]
     st, gif = asgi(app, "GET", "/api/clockface/preview.gif", query=f"look={look}&format_24=false&scale=1")
     assert st == 200 and gif[:6] == b"GIF89a"
-    frames, durations = gif_frames(gif)
-    assert len(frames) == lk.frames > 1 and durations == [lk.frame_ms] * lk.frames
-    assert len({f.tobytes() for f in frames}) == lk.frames
+    frames, _ = gif_frames(gif)
+    assert len(frames) == lk.frames > 1 and len({f.tobytes() for f in frames}) == lk.frames
     st, png = asgi(app, "GET", "/api/clockface/preview.png", query=f"look={look}&format_24=false&scale=1")
-    assert same_picture(Image.open(io.BytesIO(png)).convert("RGB"), frames[0])
+    still = Image.open(io.BytesIO(png)).convert("RGB")
+    assert same_picture(still, frames[0])
+    assert colon_times(gif, still, COLON_OF[look])[:2] == [[True, 500], [False, 500]]
 
 
 def test_the_page_previews_a_still_face_as_one_frame_and_refuses_a_weather_look(app):
@@ -446,7 +474,6 @@ def test_the_digital_colon_is_sent_blinking_once_a_second_and_again_each_minute(
 def test_only_the_colon_changes_while_it_blinks_and_the_loop_fits_one_send(layout, background, opts):
     """The digits, the AM/PM mark, the date, the weather and the background are the same in both frames,
     and the loop is at most the studio's 15 KB."""
-    from orcpixels.render import encode_gif
     cfg = CF.FaceConfig(layout=layout, background=background, color="#FFFC41", accent="#FF8647", **opts)
     frames, ms = CF.loop_of(cfg, NOW, WX)
     assert len(frames) == 2 and frames[0].tobytes() == CF.render(cfg, NOW, WX).tobytes()
