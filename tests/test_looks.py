@@ -438,7 +438,7 @@ def test_hearth_date_only_adds_a_line():
     dated = Scene(h=12.5, condition="sunny", t=0, hour=12, minute=30, h24=False, date="WED 30 SEP")
     a, b = render_scene(lk, s, 0), render_scene(lk, dated, 0)
     assert a.tobytes() != b.tobytes()
-    assert a.crop((0, 28, 64, 64)).tobytes() == b.crop((0, 28, 64, 64)).tobytes()      # below the mantel nothing moves
+    assert a.crop((0, 28, 64, 64)).tobytes() == b.crop((0, 28, 64, 64)).tobytes()      # the date changes nothing below the mantel
     assert _px(b, CV.hx("#e8b07a"), (14, 16, 50, 21))
 
 
