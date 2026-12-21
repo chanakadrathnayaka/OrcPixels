@@ -19,7 +19,7 @@ class Look:
     name: str
     screen: str                      # "weather", "clock" or "calendar"
     palette: tuple[str, ...]
-    frames: int                      # 1 for a still
+    frames: int                      # 1 for a still; a clock look with more is sent as a loop each minute
     frame_ms: int
     draw: Callable[[Canvas, Scene, int], None]
 
@@ -29,7 +29,7 @@ LOOKS: dict[str, Look] = {lk.id: lk for lk in (
     Look("nook", "Window nook", "weather", nook.PALETTE, nook.LOOP, nook.FRAME_MS, nook.draw),
     Look("jar", "Terrarium", "weather", terrarium.PALETTE, terrarium.LOOP, terrarium.FRAME_MS, terrarium.draw),
     Look("cat", "Nap cat clock", "clock", catclock.PALETTE, 1, 1000, catclock.draw),
-    Look("hearth", "Hearth", "clock", hearth.PALETTE, 1, 1000, hearth.draw),
+    Look("hearth", "Hearth", "clock", hearth.PALETTE, hearth.LOOP, hearth.FRAME_MS, hearth.draw),
     Look("arc", "Day arc", "clock", dayarc.PALETTE, 1, 1000, dayarc.draw),
     Look("moon", "Moon page", "calendar", moonpage.PALETTE, 1, 1000, moonpage.draw),
     *(Look(i, outdoor.NAMES[i], "weather", outdoor.PALETTES[i], outdoor.FRAMES[i], outdoor.FRAME_MS, outdoor.DRAW[i])

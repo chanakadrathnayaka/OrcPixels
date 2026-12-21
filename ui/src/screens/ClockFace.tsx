@@ -9,7 +9,7 @@ type Face = {
 };
 type Background = "black" | "night" | "gradient" | "grid" | "rain" | "dusk";
 type Layout = "classic" | "stacked" | "bigdate" | "numerals" | "split";
-type FaceState = { config: Face; running: boolean; error: string | null; weather_available: boolean; looks?: { id: string; name: string }[] };
+type FaceState = { config: Face; running: boolean; error: string | null; weather_available: boolean; looks?: { id: string; name: string }[]; animated_looks?: string[] };
 
 const SHAPES = ["plain", "square", "rounded", "circle"] as const;
 const BACKGROUNDS = ["black", "night", "gradient", "grid", "rain", "dusk"] as const;
@@ -31,15 +31,19 @@ function Chips<T extends string>({ label, value, options, onPick, skip }:
   );
 }
 
+/** The face's picture: a face that moves on the sign (Hearth) is previewed as the same loop. */
+const previewSrc = (q: string, moving: boolean) =>
+  moving ? `/api/clockface/preview.gif?${q}` : `/api/clockface/preview.png?${q}`;
+
 /** Options drawn as 64x64 thumbnails: each is the current face with only that one setting changed. */
-function Thumbs<T extends string>({ label, value, options, names, query, onPick }:
-  { label: string; value: T; options: readonly T[]; names?: Record<string, string>; query: (o: T) => string; onPick: (v: T) => void }) {
+function Thumbs<T extends string>({ label, value, options, names, query, onPick, moving }:
+  { label: string; value: T; options: readonly T[]; names?: Record<string, string>; query: (o: T) => string; onPick: (v: T) => void; moving?: (o: T) => boolean }) {
   return (
     <fieldset>
       <legend class="small muted">{label}</legend>
       {options.map((o) => (
         <button key={o} class={value === o ? "thumb on" : "thumb"} aria-pressed={value === o} onClick={() => onPick(o)}>
-          <img width="64" height="64" loading="lazy" alt="" src={`/api/clockface/preview.png?${query(o)}&scale=1`} />
+          <img width="64" height="64" loading="lazy" alt="" src={previewSrc(`${query(o)}&scale=1`, moving?.(o) ?? false)} />
           <span class="small">{names?.[o] ?? o}</span>
         </button>
       ))}
@@ -66,6 +70,7 @@ export function ClockFace({ supported }: { supported: boolean }) {
     background: face.background, layout: face.layout, look: face.look ?? "classic",
   }).toString();
   const classic = (face.look ?? "classic") === "classic";
+  const moving = (look: string) => (st?.animated_looks ?? []).includes(look);
   const lookIds = (st?.looks ?? []).map((l) => l.id);
   const lookNames = Object.fromEntries((st?.looks ?? []).map((l) => [l.id, l.name]));
   const qWith = (p: Partial<Face>) => {
@@ -80,9 +85,9 @@ export function ClockFace({ supported }: { supported: boolean }) {
       <h2>Clock face</h2>
       <p class="muted">Drawn by this app and refreshed every minute. The display's own clock is below.</p>
       <div class="split">
-        <img class="preview" width="256" height="256" alt="Preview of the clock face" src={`/api/clockface/preview.png?${q}`} />
+        <img class="preview" width="256" height="256" alt="Preview of the clock face" src={previewSrc(q, moving(face.look ?? "classic"))} />
         <div>
-          {lookIds.length > 1 && <Thumbs label="Look" value={face.look ?? "classic"} options={lookIds} names={lookNames} query={(look) => qWith({ look })} onPick={(look) => set({ look })} />}
+          {lookIds.length > 1 && <Thumbs label="Look" value={face.look ?? "classic"} options={lookIds} names={lookNames} query={(look) => qWith({ look })} onPick={(look) => set({ look })} moving={moving} />}
           {classic && <>
           <Chips label="Face" value={face.kind} options={["digital", "analog"] as const} onPick={(kind) => set({ kind })} />
           <Thumbs label="Layout" value={face.layout} options={LAYOUTS[face.kind]} names={LAYOUT_NAMES} query={(layout) => qWith({ layout })} onPick={(layout) => set({ layout })} />

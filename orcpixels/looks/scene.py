@@ -71,8 +71,8 @@ def for_reading(reading: dict, now: dt.datetime) -> Scene:
 
 def for_clock(now: dt.datetime, condition: str, h24: bool, show_date: bool) -> Scene:
     """The scene for a clock look: the sky and moon are taken at the start of the minute (the clock is
-    one still picture a minute, and the stage re-sends whenever its picture changes), `condition` only
-    tints it."""
+    sent once a minute, and the stage re-sends whenever its picture changes), `condition` only tints
+    it."""
     now = now.replace(second=0, microsecond=0)
     return Scene(h=design_hour(now), condition=condition, t=0, phase=moon_phase_now(now), hour=now.hour,
                  minute=now.minute, h24=h24, next_sun=next_sun_event(now),

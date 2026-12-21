@@ -2,8 +2,9 @@
 frame shape and an optional weather line.
 
 Unlike the device clock (/api/clock, drawn by the sign itself), these faces are drawn here
-and sent as one picture per minute; there is no seconds hand because each send costs a BLE
-transfer. Weather comes from the Live Data "Weather now" feed, so it needs the same home
+and sent once a minute: one picture, or for a look that moves (Hearth's fire) its short loop as a
+GIF that shows the same time in every frame. There is no seconds hand because each send costs a
+BLE transfer. Weather comes from the Live Data "Weather now" feed, so it needs the same home
 location setting and adds no new service.
 """
 from __future__ import annotations
@@ -22,6 +23,7 @@ from . import livedata_screens as SC
 from . import looks as LOOKS
 from . import settings as S
 from .looks import scene as LOOK_SCENE
+from .render import encode_gif
 from .live64 import U, U2, u2w
 from .livedata_screens import big_w, dimc
 from .sources import livefeeds as LF
@@ -104,14 +106,36 @@ _FEED_CONDITIONS = {"clear": "sunny", "pcloudy": "partly cloudy", "cloudy": "clo
                     "rain": "rain", "snow": "snow", "storm": "thunderstorm"}
 
 
-def _render_look(cfg: FaceConfig, now, weather: Optional[dict]) -> Image.Image:
-    """The face drawn by a look: a still picture of the minute. The weather, when asked for and
-    known, only tints the sky."""
+def _look_scene(cfg: FaceConfig, now, weather: Optional[dict]) -> LOOK_SCENE.Scene:
+    """The minute a look draws. The weather, when asked for and known, only tints the sky."""
     condition = "sunny"
     if cfg.weather and weather:
         condition = _FEED_CONDITIONS.get(SC.cond_of(weather.get("desc", ""), weather.get("night")), "sunny")
-    scene = LOOK_SCENE.for_clock(now, condition, cfg.format_24, cfg.show_date)
-    return LOOKS.render_scene(LOOKS.get(cfg.look, "clock"), scene, 0)
+    return LOOK_SCENE.for_clock(now, condition, cfg.format_24, cfg.show_date)
+
+
+def _render_look(cfg: FaceConfig, now, weather: Optional[dict]) -> Image.Image:
+    """The face drawn by a look: the first frame of the minute, which is the whole picture for a
+    still look and what the stage's clock slot shows for one that moves."""
+    return LOOKS.render_scene(LOOKS.get(cfg.look, "clock"), _look_scene(cfg, now, weather), 0)
+
+
+STILL_MS = 1000             # the frame time a one-picture face is previewed with
+
+
+def animated_looks() -> list[str]:
+    """The clock looks that move, so the page previews them as a loop."""
+    return [lk.id for lk in LOOKS.LOOKS.values() if lk.screen == "clock" and lk.frames > 1]
+
+
+def loop_of(cfg: FaceConfig, now, weather: Optional[dict] = None) -> tuple[list[Image.Image], int]:
+    """What the 64x64 sign gets for this minute and the frame time (ms): every frame of a look that
+    moves, all showing this minute's time, else the one picture render() draws."""
+    lk = LOOKS.get(cfg.look, "clock")
+    if lk is None or lk.frames == 1:
+        return [render(cfg, now, weather)], STILL_MS
+    scene = _look_scene(cfg, now, weather)
+    return [LOOKS.render_scene(lk, scene, i) for i in range(lk.frames)], lk.frame_ms
 
 
 def _frame(d: ImageDraw.ImageDraw, shape: str, col) -> None:
@@ -451,6 +475,10 @@ class FaceEngine:
         now = now or LF.pt(time.time())
         return render(cfg or self.cfg, now, self.feed.value if self.feed.usable else None)
 
+    def loop(self, cfg: Optional[FaceConfig] = None, now=None) -> tuple[list[Image.Image], int]:
+        now = now or LF.pt(time.time())
+        return loop_of(cfg or self.cfg, now, self.feed.value if self.feed.usable else None)
+
     async def start(self, cfg: FaceConfig) -> None:
         await self.stop()
         for live in self.live_engines():
@@ -476,8 +504,11 @@ class FaceEngine:
         cfg = self.cfg
         if cfg.weather:
             await self.feed.refresh()
-        img = self.frame(cfg)
-        await self.sign.send_image(img)
+        frames, ms = self.loop(cfg)
+        if len(frames) > 1:
+            await self.sign.send_gif(encode_gif(frames, ms), frames[0])
+        else:
+            await self.sign.send_image(frames[0])
         self.hint = {"kind": "face", "name": f"{cfg.kind} face"}
         self.sign.resume_hint = self.hint
         self.sign.set_showing("face", f"{cfg.kind} clock face")
@@ -513,7 +544,7 @@ class FaceEngine:
 
 
 def install(app, sign, auto, live_engines) -> FaceEngine:
-    from fastapi import HTTPException, Query
+    from fastapi import Depends, HTTPException, Query
     from fastapi.responses import Response
     import io
 
@@ -524,7 +555,7 @@ def install(app, sign, auto, live_engines) -> FaceEngine:
         from . import place as PLACE
         return {"config": eng.cfg.model_dump(), "running": eng.running and not eng.taken_over(),
                 "error": eng.error, "weather_available": PLACE.home() is not None,
-                "looks": LOOKS.listing("clock")}
+                "looks": LOOKS.listing("clock"), "animated_looks": animated_looks()}
 
     @app.get("/api/clockface")
     async def get_face():
@@ -549,12 +580,11 @@ def install(app, sign, auto, live_engines) -> FaceEngine:
         await eng.stop()
         return state()
 
-    @app.get("/api/clockface/preview.png")
-    async def preview(kind: str = "digital", color: str = "#FFECBE", accent: str = "#FFA814",
-                      shape: str = "plain", marks: str = "hours", format_24: bool = True,
-                      show_date: bool = True, weather: bool = False,
-                      background: str = "black", layout: str = "classic", look: str = LOOKS.CLASSIC,
-                      scale: int = Query(4, ge=1, le=8)):
+    async def preview_config(kind: str = "digital", color: str = "#FFECBE", accent: str = "#FFA814",
+                             shape: str = "plain", marks: str = "hours", format_24: bool = True,
+                             show_date: bool = True, weather: bool = False,
+                             background: str = "black", layout: str = "classic",
+                             look: str = LOOKS.CLASSIC) -> FaceConfig:
         try:
             cfg = FaceConfig(kind=kind, color=color if color.startswith("#") else "#" + color,
                              accent=accent if accent.startswith("#") else "#" + accent, shape=shape,
@@ -564,9 +594,23 @@ def install(app, sign, auto, live_engines) -> FaceEngine:
             raise HTTPException(422, str(e))
         if cfg.weather:
             await eng.feed.refresh()      # due-based, so a preview never hammers the API
-        img = eng.frame(cfg).resize((64 * scale, 64 * scale), Image.Resampling.NEAREST)
+        return cfg
+
+    def scaled(img: Image.Image, scale: int) -> Image.Image:
+        return img.resize((64 * scale, 64 * scale), Image.Resampling.NEAREST)
+
+    @app.get("/api/clockface/preview.png")
+    async def preview(cfg: FaceConfig = Depends(preview_config), scale: int = Query(4, ge=1, le=8)):
+        """The face's first frame: the whole face for a still one."""
         buf = io.BytesIO()
-        img.save(buf, format="PNG")
+        scaled(eng.frame(cfg), scale).save(buf, format="PNG")
         return Response(buf.getvalue(), media_type="image/png", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/clockface/preview.gif")
+    async def preview_loop(cfg: FaceConfig = Depends(preview_config), scale: int = Query(4, ge=1, le=8)):
+        """The face as the sign gets it this minute: the loop of a look that moves, else one frame."""
+        frames, ms = eng.loop(cfg)
+        return Response(encode_gif([scaled(f, scale) for f in frames], ms), media_type="image/gif",
+                        headers={"Cache-Control": "no-store"})
 
     return eng

@@ -77,12 +77,16 @@ def test_invalid_choices_are_rejected():
 
 class FakeSign:
     def __init__(self):
-        self.sent, self.resume_hint, self.connected = [], None, True
+        self.sent, self.gifs, self.resume_hint, self.connected = [], [], None, True
         self.state = type("St", (), {"width": 64, "height": 64})()
         self.showing = None
 
     async def send_image(self, img):
         self.sent.append(img)
+        self.resume_hint = None
+
+    async def send_gif(self, gif, first_frame=None):
+        self.gifs.append(gif)
         self.resume_hint = None
 
     def set_showing(self, kind, name=None, **kw):
@@ -312,3 +316,69 @@ def test_day_arc_shows_a_sun_line_only_with_a_home_location(monkeypatch):
     with_home = CF.render(cfg, NOW)
     monkeypatch.setitem(PLACE.OVERRIDE, "home_lat", 999)
     assert CF.render(cfg, NOW).tobytes() != with_home.tobytes()
+
+
+# ---- Hearth's fire moves. Intent (a requested feature): Hearth's fire is animated. It goes to the sign
+# as its loop, sent again each minute with that minute's time; every other face and look is still one
+# picture a minute.
+from orcpixels.looks import hearth as HEARTH          # noqa: E402
+from orcpixels.render import gif_frames                # noqa: E402
+from orcpixels.sources import livefeeds as LF          # noqa: E402
+
+CLOCK_AREA = (9, 0, 55, 28)        # the framed time and date, the wall around them and the mantel
+
+
+def test_hearth_is_sent_as_its_loop_and_again_each_minute_with_the_new_time(settings_file, monkeypatch):
+    t = [1797812280.0]                                   # 20 Dec 2026, 4:18 pm in the suite's zone
+    monkeypatch.setattr(CF, "time", type("Clock", (), {"time": staticmethod(lambda: t[0])}))
+    cfg = CF.FaceConfig(look="hearth", format_24=False)
+
+    async def go():
+        sign = FakeSign()
+        eng = CF.FaceEngine(sign, FakeAuto(), lambda: [])
+        await eng.start(cfg)
+        t[0] += 60
+        await eng._show()                                # what the engine's loop does at the next minute
+        await eng.stop()
+        return sign
+    sign = asyncio.run(go())
+    assert sign.sent == [] and len(sign.gifs) == 2 and sign.showing == ("face", "digital clock face")
+    for gif, epoch in zip(sign.gifs, (1797812280.0, 1797812340.0)):
+        frames, durations = gif_frames(gif)
+        assert len(frames) == HEARTH.LOOP == 8 and durations == [HEARTH.FRAME_MS] * 8
+        still = CF.render(cfg, LF.pt(epoch))             # the minute's own picture, as the stage draws it
+        assert frames[0].tobytes() == still.tobytes()
+        for f in frames:
+            assert f.crop(CLOCK_AREA).tobytes() == still.crop(CLOCK_AREA).tobytes()
+    first, second = (gif_frames(g)[0][0].crop(CLOCK_AREA).tobytes() for g in sign.gifs)
+    assert first != second                               # 4:18 became 4:19
+
+
+@pytest.mark.parametrize("look", ["classic", "cat", "arc"])
+def test_every_other_face_is_still_one_picture_a_minute(settings_file, look):
+    async def go():
+        sign = FakeSign()
+        eng = CF.FaceEngine(sign, FakeAuto(), lambda: [])
+        await eng.start(CF.FaceConfig(look=look))
+        await eng.stop()
+        return sign
+    sign = asyncio.run(go())
+    assert len(sign.sent) == 1 and sign.gifs == []
+    assert CF.loop_of(CF.FaceConfig(look=look), NOW)[0][0].tobytes() == CF.render(CF.FaceConfig(look=look), NOW).tobytes()
+
+
+def test_the_page_previews_hearth_as_its_loop_and_a_still_face_as_one_frame(app):
+    st, body = asgi(app, "GET", "/api/clockface")
+    assert st == 200 and body["animated_looks"] == ["hearth"]
+    st, gif = asgi(app, "GET", "/api/clockface/preview.gif", query="look=hearth&format_24=false&scale=1")
+    assert st == 200 and gif[:6] == b"GIF89a"
+    frames, durations = gif_frames(gif)
+    assert len(frames) == 8 and durations == [HEARTH.FRAME_MS] * 8
+    assert len({f.tobytes() for f in frames}) == 8
+    st, png = asgi(app, "GET", "/api/clockface/preview.png", query="look=hearth&format_24=false&scale=1")
+    from PIL import Image
+    import io
+    assert Image.open(io.BytesIO(png)).convert("RGB").tobytes() == frames[0].tobytes()
+    st, gif = asgi(app, "GET", "/api/clockface/preview.gif", query="look=cat&scale=2")
+    assert st == 200 and len(gif_frames(gif)[0]) == 1 and gif_frames(gif)[0][0].size == (128, 128)
+    assert asgi(app, "GET", "/api/clockface/preview.gif", query="look=glass")[0] == 422
